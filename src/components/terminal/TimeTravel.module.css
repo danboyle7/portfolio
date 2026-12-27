@@ -1,0 +1,37 @@
+.travel,
+.travel canvas {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+}
+.travel {
+  position: fixed;
+  overflow: hidden;
+}
+.travel canvas {
+  position: absolute;
+}
+.travel button {
+  font:
+    14px system-ui,
+    sans-serif;
+  z-index: 11;
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: 20px;
+  background: #081121ce;
+  border: 1px solid #fff5;
+  border-radius: 22px;
+  color: white;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+.travel kbd {
+  font: 12px var(--font-mono);
+  margin-left: 4px;
+  color: #bbd7ff;
+}
+.travel button:hover {
+  background: #293c58;
+}

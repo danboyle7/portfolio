@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import type { TerminalLine, TerminalState } from "@/lib/terminal/types";
-import { createFileSystem } from "@/lib/terminal/file-system";
+import type { Era, TerminalLine, TerminalState } from "@/lib/terminal/types";
+import { createFileSystem, navigateToPath } from "@/lib/terminal/file-system";
 import { executeCommand } from "@/lib/terminal/commands";
 import { createLine, generateId, resolvePath } from "@/lib/terminal/utils";
-import { navigateToPath } from "@/lib/terminal/file-system";
 import { initializeContent } from "@/lib/terminal/content-loader";
 import { TerminalInput } from "./TerminalInput";
 import { TerminalOutput, CommandLine } from "./TerminalOutput";
@@ -19,7 +18,12 @@ import { InteractiveEcho } from "./InteractiveEcho";
 import { InteractivePortfolio } from "./InteractivePortfolio";
 import { PortfolioHub } from "./PortfolioHub";
 import { SHORTCUTS, WelcomeMessage } from "./WelcomeMessage";
-import { ComputerBackground } from "./ComputerBackground";
+import { ComputerBackground, type DeskHandle } from "./ComputerBackground";
+import { phoneViewport, usePhoneLayout, type DeviceView } from "./future/phone";
+import { FutureDesktop } from "./future/FutureDesktop";
+import type { HelpTopic } from "./future/MacHelp";
+import { TimeTravel } from "./TimeTravel";
+import styles from "./ComputerBackground.module.css";
 import { ContactApp } from "./ContactApp";
 import { SkillsSection } from "./SkillsSection";
 import { EducationSection } from "./EducationSection";
@@ -29,6 +33,7 @@ import { VimEditor } from "./VimEditor";
 import { VERSION } from "@/lib/version";
 import type { InteractiveMode, VimModeData } from "@/lib/terminal/types";
 import {
+  applyUserFilesToFileSystem,
   writeFile,
   clearCommandHistory,
   clearUserFiles,
@@ -41,6 +46,13 @@ initializeContent();
 const HOSTNAME = "portfolio";
 const USER = "guest";
 const HOME_PATH = "/home/guest";
+const countdown = ["3...", "2...", "1..."];
+
+interface Trip {
+  destination: Era;
+  command?: string;
+  beat: number;
+}
 
 interface TerminalProps {
   onBackToSplash?: () => void;
@@ -58,7 +70,18 @@ const hasBootedRef = { current: false };
 
 export function Terminal({ onBackToSplash }: TerminalProps) {
   const [isBooting, setIsBooting] = useState(() => !hasBootedRef.current);
-  const [showMenu, setShowMenu] = useState(false);
+  const [help, setHelp] = useState<HelpTopic>();
+  const showMenu = !!help;
+  const [era, setEra] = useState<Era>("past");
+  const [trip, setTrip] = useState<Trip | null>(null);
+  const departing = trip && trip.destination !== era;
+  const modern = era === "present";
+  const compact = usePhoneLayout();
+  const [device, setDevice] = useState<DeviceView>();
+  const view = modern ? (device ?? (compact ? "unlocked" : "desk")) : "desk";
+  const mobile = view === "unlocked";
+  const hostname = modern ? (mobile ? "iPhone" : "MacBook") : HOSTNAME;
+  const desk = useRef<DeskHandle>(null);
   const [state, setState] = useState<TerminalState>({
     lines: [],
     currentPath: HOME_PATH,
@@ -68,15 +91,25 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     currentEffect: null,
     inputEnabled: true,
   });
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [fileSystem] = useState(() => createFileSystem());
+  // Each machine has its own scrollback. The shell, files and command history
+  // belong to the visitor and follow them through the jump.
+  const [past, setPast] = useState<HistoryEntry[]>([]);
+  const [present, setPresent] = useState<HistoryEntry[]>([]);
+  const history = modern ? present : past;
+  const setHistory = modern ? setPresent : setPast;
+  const [fileSystem] = useState(() => {
+    const files = createFileSystem();
+    applyUserFilesToFileSystem(files);
+    return files;
+  });
   const [glitchActive, setGlitchActive] = useState(false);
   const [matrixIntense, setMatrixIntense] = useState(false);
   const [interactiveMode, setInteractiveMode] =
     useState<InteractiveMode | null>(null);
   const [crtEnabled, setCrtEnabled] = useState(true);
-  const [showWelcome, setShowWelcome] = useState(true);
-  const [env, setEnv] = useState<Record<string, string>>({
+  const [welcome, setWelcome] = useState({ past: true, present: true });
+  const showWelcome = welcome[era];
+  const [shellEnv, setEnv] = useState<Record<string, string>>({
     USER,
     HOME: HOME_PATH,
     HOSTNAME,
@@ -88,7 +121,42 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     "?": "0",
     $: "1337", // Fake PID
   });
+  const env = React.useMemo(() => {
+    if (
+      modern &&
+      (shellEnv.HOSTNAME === "iPhone" || shellEnv.HOSTNAME === "MacBook")
+    )
+      return { ...shellEnv, HOSTNAME: hostname };
+    return shellEnv;
+  }, [modern, shellEnv, hostname]);
   const terminalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!trip || trip.beat === countdown.length) return;
+    const timer = window.setTimeout(() => {
+      setTrip({ ...trip, beat: trip.beat + 1 });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [trip]);
+
+  const crossTimeline = useCallback((next: Era) => {
+    const shell = next === "present" ? "zsh" : "bash";
+    setDevice(undefined);
+    setEra(next);
+    setEnv((prev) => ({
+      ...prev,
+      HOSTNAME:
+        next === "present"
+          ? phoneViewport()
+            ? "iPhone"
+            : "MacBook"
+          : HOSTNAME,
+      SHELL: "/bin/" + shell,
+      "0": shell,
+      "?": "0",
+    }));
+  }, []);
+  const finishTravel = useCallback(() => setTrip(null), []);
 
   const handleBootComplete = useCallback(() => {
     hasBootedRef.current = true;
@@ -101,13 +169,14 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       lines: [],
       commandHistory: [],
     }));
-  }, []);
+  }, [setHistory]);
 
   const handleCommand = useCallback(
-    async (command: string) => {
+    async (command: string, fromDesktop = false) => {
+      if (trip) return;
       const typed = command.trim();
       const shortcut =
-        showWelcome && /^[1-5]$/.test(typed)
+        !modern && showWelcome && /^[1-5]$/.test(typed)
           ? SHORTCUTS[Number(typed) - 1]
           : undefined;
       const trimmedCommand = shortcut?.[0] ?? typed;
@@ -137,7 +206,10 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       }
 
       // Handle CRT toggle command
-      if (trimmedCommand === "crt" || trimmedCommand === "effects") {
+      if (
+        !modern &&
+        (trimmedCommand === "crt" || trimmedCommand === "effects")
+      ) {
         const newState = !crtEnabled;
         setCrtEnabled(newState);
         const entry: HistoryEntry = {
@@ -261,7 +333,9 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         history: newCommandHistory,
         env,
         user: USER,
-        hostname: HOSTNAME,
+        hostname,
+        era,
+        mobile,
       };
 
       const result = await executeCommand(actualCommand, context);
@@ -275,6 +349,15 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       // Handle effects
       if (result.triggerEffect) {
         switch (result.triggerEffect) {
+          case "timetravel":
+            // Echo only a typed command, without adding the secret to recall
+            // or printing it when the user launches Time Machine from the UI.
+            setTrip({
+              destination: modern ? "past" : "present",
+              command: fromDesktop ? undefined : typed,
+              beat: 0,
+            });
+            return;
           case "matrix":
             setMatrixIntense(true);
             setTimeout(() => setMatrixIntense(false), 5000);
@@ -290,9 +373,9 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
             break;
           case "reboot":
             setTimeout(() => {
-              hasBootedRef.current = false; // Reset boot state for reboot
-              setIsBooting(true);
-              setShowWelcome(true); // Show welcome message again after reboot
+              hasBootedRef.current = modern;
+              setIsBooting(!modern);
+              setWelcome((prev) => ({ ...prev, [era]: true })); // Show welcome message again after reboot
               setState((prev) => ({
                 ...prev,
                 lines: [],
@@ -367,7 +450,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       // Handle clear screen - also clear history and hide welcome
       if (result.clearScreen) {
         setHistory([]);
-        setShowWelcome(false);
+        setWelcome((prev) => ({ ...prev, [era]: false }));
       }
 
       // Handle clear command history (history -c)
@@ -410,6 +493,12 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       });
     },
     [
+      trip,
+      setHistory,
+      modern,
+      hostname,
+      mobile,
+      era,
       state.currentPath,
       state.commandHistory,
       fileSystem,
@@ -444,7 +533,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       };
       setHistory((prev) => [...prev, entry]);
     },
-    [state.currentPath],
+    [state.currentPath, setHistory],
   );
 
   // Handle blog post selection
@@ -458,7 +547,9 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         history: state.commandHistory,
         env,
         user: USER,
-        hostname: HOSTNAME,
+        hostname,
+        era,
+        mobile,
       };
       const result = await executeCommand(`blog ${slug}`, context);
       const entry: HistoryEntry = {
@@ -469,7 +560,16 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       };
       setHistory((prev) => [...prev, entry]);
     },
-    [state.currentPath, state.commandHistory, fileSystem, env],
+    [
+      state.currentPath,
+      state.commandHistory,
+      fileSystem,
+      env,
+      hostname,
+      mobile,
+      era,
+      setHistory,
+    ],
   );
 
   // Calculate total output lines for scroll tracking
@@ -499,24 +599,30 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     }, 16);
 
     return () => clearTimeout(timer);
-  }, [history.length, totalOutputLines, interactiveMode]);
+  }, [history.length, totalOutputLines, interactiveMode, era, trip]);
 
   const terminalSurface = isBooting ? (
     <div className="relative h-full w-full overflow-hidden bg-black">
-      {crtEnabled && <CRTEffect />}
+      {!modern && crtEnabled && <CRTEffect />}
 
       <BootSequence onComplete={handleBootComplete} />
     </div>
   ) : (
     <>
       {/* Main terminal container - flex column to allow scrollable content */}
-      <div className="terminal-text relative flex h-full w-full flex-col bg-black font-mono">
+      <div
+        className={`terminal-text relative flex h-full w-full flex-col bg-black font-mono ${modern ? styles.modernShell : ""}`}
+      >
         {/* CRT effects layer - absolute positioned, doesn't affect layout */}
-        {crtEnabled && <CRTEffect />}
-        {crtEnabled && <GlitchEffect active={glitchActive} />}
-        {crtEnabled && matrixIntense && <MatrixRain opacity={0.45} speed={2} />}
+        {!modern && crtEnabled && <CRTEffect />}
+        {(modern || crtEnabled) && <GlitchEffect active={glitchActive} />}
+        {(modern || crtEnabled) && matrixIntense && (
+          <MatrixRain opacity={0.45} speed={2} />
+        )}
 
-        {!interactiveMode && <TerminalHeader currentPath={state.currentPath} />}
+        {!modern && !interactiveMode && (
+          <TerminalHeader currentPath={state.currentPath} />
+        )}
 
         <main
           ref={terminalRef}
@@ -524,7 +630,16 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         >
           {!interactiveMode && (
             <>
-              {showWelcome && <WelcomeMessage />}
+              {!modern && showWelcome && <WelcomeMessage />}
+              {modern && showWelcome && (
+                <div className={styles.login}>
+                  <p className="term-dim">Welcome, guest.</p>
+                  <p>
+                    Type <span className="term-cyan">portfolio</span> to explore
+                    Daniel’s work.
+                  </p>
+                </div>
+              )}
 
               {/* Command history */}
               {history.map((entry) => (
@@ -533,7 +648,8 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
                     command={entry.command}
                     path={entry.path}
                     user={USER}
-                    hostname={HOSTNAME}
+                    hostname={hostname}
+                    modern={modern}
                   />
                   {entry.output.length > 0 && (
                     <TerminalOutput lines={entry.output} />
@@ -541,15 +657,33 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
                 </div>
               ))}
 
-              <TerminalInput
-                currentPath={state.currentPath}
-                hostname={HOSTNAME}
-                user={USER}
-                onSubmit={handleCommand}
-                commandHistory={state.commandHistory}
-                fileSystem={fileSystem}
-                disabled={!state.inputEnabled || showMenu}
-              />
+              {departing ? (
+                <>
+                  {trip.command && (
+                    <CommandLine
+                      command={trip.command}
+                      path={state.currentPath}
+                      user={USER}
+                      hostname={hostname}
+                      modern={modern}
+                    />
+                  )}
+                  <div className="term-cyan">
+                    {countdown.slice(0, trip.beat + 1).join(" ")}
+                  </div>
+                </>
+              ) : (
+                <TerminalInput
+                  currentPath={state.currentPath}
+                  hostname={hostname}
+                  modern={modern}
+                  user={USER}
+                  onSubmit={handleCommand}
+                  commandHistory={state.commandHistory}
+                  fileSystem={fileSystem}
+                  disabled={!state.inputEnabled || showMenu || !!trip}
+                />
+              )}
             </>
           )}
           {/* Interactive mode components */}
@@ -691,15 +825,58 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     </>
   );
 
+  const busy =
+    isBooting || !!interactiveMode || showMenu || !state.inputEnabled || !!trip;
+  const toggleHelp = () => setHelp((topic) => (topic ? undefined : "Mac"));
   return (
-    <ComputerBackground
-      onBack={onBackToSplash}
-      onHelp={() => setShowMenu((open) => !open)}
-      showHelp={showMenu}
-      onCommand={handleCommand}
-      busy={isBooting || !!interactiveMode || showMenu || !state.inputEnabled}
-    >
-      {terminalSurface}
-    </ComputerBackground>
+    <>
+      <ComputerBackground
+        key={era}
+        ref={desk}
+        modern={modern}
+        compact={modern && compact}
+        view={view}
+        onView={setDevice}
+        traveling={!!trip}
+        onBack={onBackToSplash}
+        onHelp={toggleHelp}
+        help={help}
+        onCommand={handleCommand}
+        busy={busy}
+      >
+        {modern ? (
+          <FutureDesktop
+            fileSystem={fileSystem}
+            busy={!!departing || !!interactiveMode || !state.inputEnabled}
+            editing={interactiveMode?.type === "vim"}
+            onDismiss={() => {
+              if (interactiveMode && interactiveMode.type !== "vim")
+                handleExitInteractive();
+            }}
+            onCommand={(command) => handleCommand(command, true)}
+            currentPath={state.currentPath}
+            onHelp={setHelp}
+          >
+            {terminalSurface}
+          </FutureDesktop>
+        ) : (
+          terminalSurface
+        )}
+      </ComputerBackground>
+      {trip && trip.beat < countdown.length && (
+        <span className="sr-only" role="status">
+          {countdown[trip.beat]}
+        </span>
+      )}
+      {trip && (
+        <TimeTravel
+          desk={desk}
+          counting={trip.beat < countdown.length}
+          destination={trip.destination}
+          onCross={crossTimeline}
+          onFinish={finishTravel}
+        />
+      )}
+    </>
   );
 }

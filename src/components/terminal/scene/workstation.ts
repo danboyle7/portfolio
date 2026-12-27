@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { buildBackdrop } from "./backdrop";
-import { workstationCamera } from "./camera";
+import { portraitDesk, workstationCamera } from "./camera";
 import { createClutter } from "./clutter";
 import { buildDesk } from "./desk";
+import type { createIPhone } from "./futureObjects";
 import { deskSounds, virtualKeyboard } from "./input";
 import { createKeyboard } from "./keyboard";
 import { createLavaLamp } from "./lava";
@@ -18,10 +19,13 @@ export interface Settings {
   focus: boolean;
   sound: boolean;
   lamp: boolean;
+  handset?: "locked" | "unlocked";
 }
 
 export type Action =
   | "power"
+  | "phone"
+  | "unlock"
   | "focus"
   | "lamp"
   | "sound"
@@ -29,9 +33,68 @@ export type Action =
   | "projects"
   | "blog"
   | "fortune"
-  | "cube"
   | "brightness"
   | "contact";
+
+type DeskAction = Action | ((hit: THREE.Intersection) => void);
+
+export interface Hardware {
+  keyboard: Pick<ReturnType<typeof createKeyboard>, "press" | "pickKey">;
+  display?: THREE.Object3D;
+  phone?: ReturnType<typeof createIPhone>;
+  layout?: (portrait: boolean) => void;
+  press?: (action: "power" | "focus", down: boolean) => void;
+  update: (settings: Settings) => void;
+  animate: (
+    time: number,
+    elapsed: number,
+    frustum: THREE.Frustum,
+    animated: boolean,
+  ) => { moving: boolean; ambient?: boolean };
+  dispose?: () => void;
+}
+
+export type BuildDesk = (
+  scene: THREE.Scene,
+  bind: (node: THREE.Object3D | undefined, action: DeskAction) => void,
+  invalidate: () => void,
+  sound: ReturnType<typeof deskSounds>,
+  reduced: MediaQueryList,
+  signal: AbortSignal,
+) => Hardware;
+
+function disposeObjects(scene: THREE.Scene) {
+  const resources = new Set<
+    THREE.Material | THREE.BufferGeometry | THREE.Texture
+  >();
+  scene.environment?.dispose();
+  scene.traverse((item) => {
+    if (
+      item instanceof THREE.Mesh ||
+      item instanceof THREE.Sprite ||
+      item instanceof THREE.Line
+    ) {
+      const materials: THREE.Material[] = [];
+      if (item.material instanceof THREE.Material) {
+        materials.push(item.material);
+      } else if (Array.isArray(item.material)) {
+        for (const material of item.material) {
+          if (material instanceof THREE.Material) materials.push(material);
+        }
+      }
+      resources.add(item.geometry as THREE.BufferGeometry);
+      for (const material of materials) {
+        resources.add(material);
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) resources.add(value);
+        }
+      }
+    }
+    if (item instanceof THREE.InstancedMesh) item.dispose();
+    if (item instanceof THREE.DirectionalLight) item.shadow.dispose();
+  });
+  resources.forEach((resource) => resource.dispose());
+}
 
 function lamps(scene: THREE.Scene) {
   scene.environment = studioReflections();
@@ -74,44 +137,130 @@ function lamps(scene: THREE.Scene) {
   return { spill, bounce };
 }
 
-function disposeObjects(scene: THREE.Scene) {
-  const resources = new Set<
-    THREE.Material | THREE.BufferGeometry | THREE.Texture
-  >();
-  scene.environment?.dispose();
-  scene.traverse((item) => {
-    if (
-      item instanceof THREE.Mesh ||
-      item instanceof THREE.Sprite ||
-      item instanceof THREE.Line
-    ) {
-      const materials: THREE.Material[] = [];
-      if (item.material instanceof THREE.Material) {
-        materials.push(item.material);
-      } else if (Array.isArray(item.material)) {
-        for (const material of item.material) {
-          if (material instanceof THREE.Material) materials.push(material);
-        }
-      }
-      resources.add(item.geometry as THREE.BufferGeometry);
-      for (const material of materials) {
-        resources.add(material);
-        for (const value of Object.values(material)) {
-          if (value instanceof THREE.Texture) resources.add(value);
-        }
-      }
-    }
-    if (item instanceof THREE.InstancedMesh) item.dispose();
-    if (item instanceof THREE.DirectionalLight) item.shadow.dispose();
+const buildVintage: BuildDesk = (
+  scene,
+  bind,
+  invalidate,
+  sound,
+  reduced,
+  signal,
+) => {
+  scene.background = new THREE.Color("#20130d");
+  const { spill, bounce } = lamps(scene);
+  const bounceIntensity = bounce.intensity;
+  const keyboard = createKeyboard();
+  const monitor = createMonitor();
+  const clutter = createClutter();
+  const lamp = createLavaLamp();
+  const stereo = buildStereo(scene);
+  const desk = buildDesk(scene);
+  buildBackdrop(scene, invalidate);
+  scene.add(keyboard.group, monitor.group, clutter);
+  place(scene, lamp.group, [-5.18, 0.261, -0.44]);
+
+  keyboard.group.position.z = 0.115;
+  const radio = radioPlayer(invalidate);
+  const cube = clutter.getObjectByName("cubeTop");
+  const quarterTurn = Math.PI / 2;
+  const turnMs = 200;
+  let cubeGoal = 0;
+  let cubeEnd = 0;
+  const lampBounds = new THREE.Sphere(
+    new THREE.Vector3(-5.18, 2.04, -0.44),
+    1.87,
+  );
+  const steamBounds = new THREE.Sphere(
+    new THREE.Vector3(3.793, 1.57, 1.43),
+    0.7,
+  );
+  bind(monitor.controls.power, "power");
+  bind(monitor.controls.brightness, "brightness");
+  bind(monitor.controls.zoom, "focus");
+  bind(monitor.group, "focus");
+  bind(lamp.group, "lamp");
+  bind(desk.disks, "projects");
+  bind(desk.cup, "fortune");
+  bind(desk.note, "contact");
+  bind(stereo.radio, () => radio.toggle());
+  bind(clutter.getObjectByName("puzzleCube"), () => {
+    // Queue rapid clicks on the same timeline as the mechanical sounds.
+    const now = performance.now();
+    const delay = reduced.matches ? 0 : Math.max(0, cubeEnd - now);
+    const duration = reduced.matches ? 0 : turnMs;
+    cubeGoal += quarterTurn;
+    cubeEnd = now + delay + duration;
+    sound.cubeTurn(reduced.matches, delay / 1000);
+    invalidate();
   });
-  resources.forEach((resource) => resource.dispose());
-}
+  bind(clutter.getObjectByName("books"), "blog");
+  document.addEventListener("visibilitychange", syncClock, { signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => radio.visibilityChanged(),
+    { signal },
+  );
+  // Align to the local minute rollover, including after a suspended tab wakes.
+  let clockTimer: number;
+  function syncClock() {
+    clearTimeout(clockTimer);
+    if (document.hidden) return;
+    const now = new Date();
+    stereo.updateTime(now);
+    invalidate();
+    clockTimer = window.setTimeout(syncClock, 60000 - (now.getTime() % 60000));
+  }
+  syncClock();
+  lamp.update(0);
+  let lampOn = true;
+  return {
+    keyboard,
+    press: (action, down) => monitor.press(action, down),
+    update(next) {
+      radio.setEnabled(next.sound);
+      lampOn = next.lamp;
+      monitor.setBrightness(next.brightness);
+      monitor.setPower(next.power);
+      monitor.setZoom(next.focus);
+      lamp.setPower(next.lamp);
+      bounce.intensity = next.lamp ? bounceIntensity : 0;
+      spill.intensity = next.power ? 0.85 * next.brightness : 0;
+    },
+    animate(time, elapsed, frustum, animated) {
+      let twisting = false;
+      if (cube && cube.rotation.y !== cubeGoal) {
+        const remaining = reduced.matches ? 0 : Math.max(0, cubeEnd - time);
+        cube.rotation.y = Math.max(
+          cube.rotation.y,
+          cubeGoal - (quarterTurn * remaining) / turnMs,
+        );
+        twisting = cube.rotation.y !== cubeGoal;
+      }
+      const tuning = stereo.updateRadio(
+        radio.powered,
+        radio.progress,
+        elapsed,
+        reduced.matches,
+      );
+      const wax = animated && lampOn && frustum.intersectsSphere(lampBounds);
+      const steam = animated && frustum.intersectsSphere(steamBounds);
+      if (wax) lamp.update(time / 1000);
+      if (steam) desk.steam.material.uniforms.seconds!.value = time / 1000;
+      return { moving: twisting || tuning, ambient: wax || steam };
+    },
+    dispose() {
+      clearTimeout(clockTimer);
+      radio.dispose();
+    },
+  };
+};
 
 export function mountWorkstation(
   canvas: HTMLCanvasElement,
   screen: HTMLElement,
   initial: Settings,
   handle: (action: Action, value?: number) => void,
+  build: BuildDesk = buildVintage,
+  laptopBackdrop?: HTMLElement,
 ) {
   const context = canvas.getContext("webgl2", {
     antialias: true,
@@ -131,30 +280,15 @@ export function mountWorkstation(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
   let disposed = false;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#20130d");
-  const view = workstationCamera(screen);
-  const { spill, bounce } = lamps(scene);
-  const keyboard = createKeyboard();
-  const monitor = createMonitor();
-  const clutter = createClutter();
-  const lamp = createLavaLamp();
-  const stereo = buildStereo(scene);
-  const desk = buildDesk(scene);
-  buildBackdrop(scene, invalidate);
-  scene.add(keyboard.group, monitor.group, clutter);
-  place(scene, lamp.group, [-5.18, 0.261, -0.44]);
-
-  keyboard.group.position.z = 0.115;
-  const shading = contactLighting(renderer, scene, view.camera);
   const virtualKey = virtualKeyboard(screen);
   const sound = deskSounds();
-  const radio = radioPlayer(invalidate);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const cube = clutter.getObjectByName("cubeTop");
-  const quarterTurn = Math.PI / 2;
-  const turnMs = 200;
-  let cubeGoal = 0;
-  let cubeEnd = 0;
+  const events = new AbortController();
+  const { signal } = events;
+  const actions = new Map<THREE.Object3D, DeskAction>();
+  function bind(node: THREE.Object3D | undefined, action: DeskAction) {
+    if (node) actions.set(node, action);
+  }
   let frame = 0,
     timer = 0,
     lastTime = 0;
@@ -167,14 +301,16 @@ export function mountWorkstation(
 
   // Coalesce hardware and camera updates. When the lamp is outside the view,
   // off or motion is reduced the renderer sleeps until the next interaction.
-  const lampBounds = new THREE.Sphere(
-    new THREE.Vector3(-5.18, 2.04, -0.44),
-    1.87,
+  const hardware = build(scene, bind, invalidate, sound, reduced, signal);
+  const { keyboard, phone } = hardware;
+  const view = workstationCamera(
+    screen,
+    hardware.display,
+    phone?.glass,
+    laptopBackdrop,
   );
-  const steamBounds = new THREE.Sphere(
-    new THREE.Vector3(3.793, 1.57, 1.43),
-    0.7,
-  );
+  const shading = contactLighting(renderer, scene, view.camera);
+  let flight = 0;
   const frustum = new THREE.Frustum();
   const clip = new THREE.Matrix4();
   function draw(time: number) {
@@ -183,7 +319,7 @@ export function mountWorkstation(
     const elapsed = Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
     if (moving || dirty) {
-      moving = view.update(width, height, time);
+      moving = view.update(width, height, time, flight);
       frustum.setFromProjectionMatrix(
         clip.multiplyMatrices(
           view.camera.projectionMatrix,
@@ -191,32 +327,17 @@ export function mountWorkstation(
         ),
       );
     }
-    let twisting = false;
-    if (cube && cube.rotation.y !== cubeGoal) {
-      const remaining = reduced.matches ? 0 : Math.max(0, cubeEnd - time);
-      cube.rotation.y = Math.max(
-        cube.rotation.y,
-        cubeGoal - (quarterTurn * remaining) / turnMs,
-      );
-      twisting = cube.rotation.y !== cubeGoal;
-    }
-    const tuning = stereo.updateRadio(
-      radio.powered,
-      radio.progress,
+    const animation = hardware.animate(
+      time,
       elapsed,
-      reduced.matches,
+      frustum,
+      !reduced.matches && (!settings.focus || moving) && !flight,
     );
-    const animated = !reduced.matches && (!settings.focus || moving);
-    const wax =
-      animated && settings.lamp && frustum.intersectsSphere(lampBounds);
-    const steam = animated && frustum.intersectsSphere(steamBounds);
-    if (wax) lamp.update(time / 1000);
-    if (steam) desk.steam.material.uniforms.seconds!.value = time / 1000;
     renderer.render(scene, view.camera);
-    shading?.render(twisting || dirty);
+    if (!flight) shading?.render(animation.moving || dirty);
     dirty = false;
-    if (moving || twisting || tuning) frame = requestAnimationFrame(draw);
-    else if (wax || steam)
+    if (moving || animation.moving) frame = requestAnimationFrame(draw);
+    else if (animation.ambient)
       timer = window.setTimeout(() => {
         frame = requestAnimationFrame(draw);
       }, 32);
@@ -228,43 +349,30 @@ export function mountWorkstation(
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function update(next: Settings) {
+    sound.setEnabled(next.sound);
+    if (next.sound && !settings.sound) sound.key();
+    phone?.slide(next.handset === "unlocked" ? 1 : 0);
     settings = next;
-    view.focus(next.focus);
-    monitor.setBrightness(next.brightness);
-    monitor.setPower(next.power);
-    monitor.setZoom(next.focus);
-    lamp.setPower(next.lamp);
-    bounce.visible = next.lamp;
-    spill.intensity = next.power ? 0.85 * next.brightness : 0;
+    view.focus(next.focus, !!next.handset, next.handset === "unlocked");
+    hardware.update(next);
     invalidate();
   }
   function resize() {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     renderer.setSize(width, height, false);
+    if (hardware.layout) {
+      hardware.layout(portraitDesk(width, height));
+      renderer.shadowMap.needsUpdate = true;
+    }
     shading?.resize(width, height);
     invalidate();
   }
 
-  type DeskAction = Action | "radio";
-  const actions = new Map<THREE.Object3D, DeskAction>();
-  function bind(node: THREE.Object3D | undefined, action: DeskAction) {
-    if (node) actions.set(node, action);
-  }
-  bind(monitor.controls.power, "power");
-  bind(monitor.controls.brightness, "brightness");
-  bind(monitor.controls.zoom, "focus");
-  bind(monitor.group, "focus");
-  bind(lamp.group, "lamp");
-  bind(desk.disks, "projects");
-  bind(desk.cup, "fortune");
-  bind(desk.note, "contact");
-  bind(stereo.radio, "radio");
-  bind(clutter.getObjectByName("puzzleCube"), "cube");
-  bind(clutter.getObjectByName("books"), "blog");
   const ray = new THREE.Raycaster();
   const cursor = new THREE.Vector2();
   function pick(e: PointerEvent) {
+    if (settings.handset === "unlocked") return { action: "focus" as const };
     const rect = canvas.getBoundingClientRect();
     cursor.set(
       (2 * (e.clientX - rect.left)) / width - 1,
@@ -273,13 +381,23 @@ export function mountWorkstation(
     ray.setFromCamera(cursor, view.camera);
     const hit = ray
       .intersectObjects(scene.children, true)
-      .find((h) => h.object instanceof THREE.Mesh);
+      .find((h) => h.object.visible && h.object instanceof THREE.Mesh);
+    if (hit && phone) {
+      for (let obj: THREE.Object3D | null = hit.object; obj; obj = obj.parent) {
+        if (obj === phone.group)
+          return { action: phone.hitTest(hit), phone: true };
+      }
+    }
+    // While framing the phone, a tap outside it puts it back on the desk.
+    if (settings.handset) return { action: "focus" as const };
     if (!hit) return {};
     const code = keyboard.pickKey(hit);
+    if (code === "Power") return { action: "power" as const };
     if (code) return { code };
     let obj: THREE.Object3D | null = hit.object;
     while (obj) {
       const action = actions.get(obj);
+      if (typeof action === "function") return { action: () => action(hit) };
       if (action) return { action };
       obj = obj.parent;
     }
@@ -290,7 +408,7 @@ export function mountWorkstation(
     if (held.has(code) === down) return;
     if (down) {
       held.add(code);
-      if (settings.sound) sound.key();
+      sound.key();
     } else held.delete(code);
     keyboard.press(code, down);
     invalidate();
@@ -301,8 +419,9 @@ export function mountWorkstation(
     y: number;
     brightness: number;
     dragging: boolean;
+    phone?: boolean;
     code?: string;
-    action?: DeskAction;
+    action?: Action | (() => void);
   };
   let drag: Drag | undefined;
   function start(e: PointerEvent) {
@@ -320,7 +439,7 @@ export function mountWorkstation(
     canvas.setPointerCapture(e.pointerId);
     if (target.code) press(target.code, true);
     if (target.action === "focus" || target.action === "power") {
-      monitor.press(target.action, true);
+      hardware.press?.(target.action, true);
       invalidate();
     }
   }
@@ -341,8 +460,18 @@ export function mountWorkstation(
     if (e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
-    if (!drag.dragging && Math.hypot(dx, dy) < 4) return;
+    if (!drag.dragging && Math.hypot(dx, dy) < (drag.phone ? 8 : 4)) return;
     drag.dragging = true;
+    // A swipe owns the whole gesture, even after leaving the small glass
+    // surface or crossing the projected laptop. Keep its original coordinates.
+    if (drag.phone) {
+      if (!reduced.matches) {
+        const distance = settings.handset ? height * 0.22 : 84;
+        phone?.slide(THREE.MathUtils.clamp(-dy / distance, 0, 1));
+      }
+      return;
+    }
+    if (settings.handset) return;
     if (drag.action === "brightness") {
       const value = THREE.MathUtils.clamp(
         drag.brightness + (dx - dy) / 142,
@@ -360,38 +489,37 @@ export function mountWorkstation(
   }
   function release(e: PointerEvent) {
     if (e.pointerId !== drag?.id) return;
-    const { action, code, dragging } = drag;
+    const { action, code, dragging, phone: onPhone, x, y } = drag;
     drag = undefined;
     canvas.style.cursor = settings.focus ? "default" : "grab";
     if (code) press(code, false);
     if (action === "focus" || action === "power") {
-      monitor.press(action, false);
+      hardware.press?.(action, false);
       invalidate();
+    }
+    if (onPhone) {
+      const up = y - e.clientY;
+      const across = Math.abs(e.clientX - x);
+      if (e.type === "pointerup" && up >= 24 && up > across) {
+        handle("unlock");
+        return;
+      }
+      phone?.slide(0);
+      if (Math.hypot(across, up) > 8) return;
     }
     if (dragging || e.type !== "pointerup") return;
     if (code) {
       if (settings.power) virtualKey(code);
-    } else if (action === "radio") {
-      radio.toggle();
-    } else if (action === "cube") {
-      // Queue rapid clicks on the same timeline as the mechanical sounds.
-      const now = performance.now();
-      const delay = reduced.matches ? 0 : Math.max(0, cubeEnd - now);
-      const duration = reduced.matches ? 0 : turnMs;
-      cubeGoal += quarterTurn;
-      cubeEnd = now + delay + duration;
-      sound.cubeTurn(reduced.matches, delay / 1000);
-      invalidate();
+    } else if (typeof action === "function") {
+      action();
     } else if (action === "brightness") {
       handle("brightness", 1);
     } else if (action) {
-      if (settings.sound && settings.power) sound.key();
+      if (settings.power) sound.key();
       handle(action);
     }
   }
 
-  const events = new AbortController();
-  const { signal } = events;
   canvas.addEventListener("pointerdown", start, { signal });
   canvas.addEventListener("pointermove", move, { signal });
   canvas.addEventListener("pointerup", release, { signal });
@@ -400,8 +528,10 @@ export function mountWorkstation(
   canvas.addEventListener(
     "dblclick",
     () => {
-      view.reset();
-      invalidate();
+      if (!settings.handset) {
+        view.reset();
+        invalidate();
+      }
     },
     { signal },
   );
@@ -418,41 +548,27 @@ export function mountWorkstation(
     () => held.forEach((code) => press(code, false)),
     { signal },
   );
-  document.addEventListener("visibilitychange", syncClock, { signal });
-  document.addEventListener(
-    "visibilitychange",
-    () => radio.visibilityChanged(),
-    { signal },
-  );
+  document.addEventListener("visibilitychange", invalidate, { signal });
   reduced.addEventListener("change", invalidate, { signal });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  // Align to the local minute rollover, including after a suspended tab wakes.
-  let clockTimer: number;
-  function syncClock() {
-    clearTimeout(clockTimer);
-    if (document.hidden) return;
-    const now = new Date();
-    stereo.updateTime(now);
-    invalidate();
-    clockTimer = window.setTimeout(syncClock, 60000 - (now.getTime() % 60000));
-  }
-  syncClock();
   resize();
   update(initial);
-  lamp.update(0);
   return {
     update,
-    click: () => sound.key(),
+    fly(amount: number) {
+      if (amount === flight) return;
+      flight = amount;
+      invalidate();
+    },
     dispose() {
       disposed = true;
       events.abort();
       observer.disconnect();
       clearTimeout(timer);
-      clearTimeout(clockTimer);
       cancelAnimationFrame(frame);
       sound.dispose();
-      radio.dispose();
+      hardware.dispose?.();
       shading?.dispose();
       disposeObjects(scene);
       renderer.dispose();

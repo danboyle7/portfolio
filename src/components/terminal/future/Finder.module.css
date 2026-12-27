@@ -1,0 +1,425 @@
+.finder {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 22% 1fr;
+  height: 100%;
+  font-size: 15px;
+  color: #212331;
+  background: #f5f6fcf7;
+}
+.finder[data-sidebar="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.toolbar [aria-hidden],
+.sidebar [aria-hidden] {
+  font-size: 1.22em;
+}
+.sidebar {
+  display: flex;
+  grid-row: span 2;
+  flex-direction: column;
+  padding: 16px 9px;
+  gap: 4px;
+  border-right: 1px solid #0001;
+  overflow: auto;
+}
+.sidebar > span {
+  font-size: 0.83em;
+  margin: 0 10px 3px;
+  color: #646677;
+  font-weight: 650;
+}
+.sidebar button,
+.toolbar,
+.toolbar label,
+.toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.42em 0.6em;
+  border-radius: 0.42em;
+}
+.sidebar [aria-hidden] {
+  color: #0869eb;
+}
+.sidebar button[aria-current="true"] {
+  background: #91b9fd60;
+}
+.toolbar {
+  border-radius: 0;
+  gap: 0.35em;
+  border-bottom: 1px solid #0001;
+  background: #f9fafc;
+  min-width: 0;
+}
+.toolbar strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 620;
+}
+.toolbar button {
+  padding: 0.3em;
+}
+.toolbar label {
+  color: #636879;
+  background: #0000000d;
+  width: 36%;
+  padding: 0.25em 0.45em;
+  font-size: 0.93em;
+}
+.toolbar input {
+  width: 100%;
+  min-width: 0;
+}
+.toolbar label:focus-within {
+  outline: 2px solid #1578ef;
+}
+.toolbar input:focus {
+  outline: none;
+}
+.contents {
+  background: white;
+  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 1em;
+  user-select: text;
+  overscroll-behavior: contain;
+}
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  align-items: start;
+  gap: 0.25em;
+}
+.files button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.56em;
+  padding: 0.85em 0.22em;
+  font-size: 0.91em;
+  border-radius: 0.5em;
+  overflow-wrap: anywhere;
+}
+.files button > span {
+  font-size: 50px;
+}
+.files p {
+  grid-column: 1 / -1;
+}
+.finder :is(.sidebar, .toolbar, .files) button:hover:not(:disabled) {
+  background: #0000000d;
+}
+.contents[data-list="true"] {
+  padding: 0 6px 6px;
+}
+.list {
+  width: 100%;
+  min-width: 26em;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.91em;
+  color: #61636b;
+}
+.list th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 9px;
+  color: #51535b;
+  background: #fff;
+  border-bottom: 1px solid #0002;
+  font-size: 0.95em;
+  font-weight: 580;
+}
+.list th + th {
+  width: 29%;
+  background: linear-gradient(#d8d8db, #d8d8db) left center / 1px 58% no-repeat
+    white;
+}
+.list tbody tr {
+  position: relative;
+}
+.list td {
+  padding: 4px 9px;
+}
+.list td:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.list td:last-child {
+  border-radius: 0 5px 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.list td + td,
+.list button span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.56em;
+  color: #1a1b21;
+  text-align: left;
+}
+.list button [aria-hidden] {
+  font-size: 1.35em;
+}
+/* The file name is the sole tab stop and the entire row opens the file. */
+.list button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.list tr:nth-child(even) td {
+  background: #f4f4f6;
+}
+.list tr:has(button:hover) td {
+  background: #e7eefb;
+}
+.list tr:has(button:is(:focus-visible, :active)) td {
+  background: #1271e9;
+  color: white;
+}
+.list button:is(:focus-visible, :active) {
+  color: white;
+  outline: none;
+}
+.list td[colspan] {
+  padding-top: 2em;
+  text-align: center;
+}
+.preview {
+  margin: 0.25em auto;
+  max-width: 68ch;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.preview p,
+.preview ul,
+.preview hr,
+.preview blockquote {
+  margin-block: 0.7em;
+}
+.preview h1,
+.preview h2,
+.preview h3 {
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  margin: 0.4em 0;
+}
+.preview h1 {
+  font-size: 1.65em;
+}
+.preview h2 {
+  font-size: 1.24em;
+}
+.preview p,
+.preview ul {
+  color: #414351;
+}
+.preview ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.preview pre {
+  white-space: pre-wrap;
+}
+.preview a {
+  color: #095dcd;
+  text-decoration: underline;
+}
+.preview blockquote {
+  border-left: 3px solid #648dea;
+  padding: 0 1em;
+}
+@container (max-width: 520px) {
+  .finder {
+    grid-template-columns: auto 1fr;
+  }
+  .sidebar span:not([aria-hidden]) {
+    display: none;
+  }
+  .sidebar {
+    padding: 0.65em 0.3em;
+  }
+  .sidebar button {
+    padding: 0.58em;
+  }
+}
+
+.phone {
+  --blue: #0071e3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: white;
+  color: #141416;
+  color-scheme: light;
+  font:
+    17px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.022em;
+  text-shadow: none;
+}
+.phone button {
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone button:active {
+  opacity: 0.56;
+}
+.phone button:focus-visible,
+.page label:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 8px;
+  gap: 6px;
+}
+.navigation button {
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+}
+.navigation button:last-child {
+  flex: none;
+  justify-content: center;
+  padding-inline: 8px;
+  font-weight: 560;
+}
+.navigation [aria-hidden] {
+  font-size: 23px;
+}
+.navigation strong,
+.navigation button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.navigation strong {
+  font-weight: 610;
+}
+.page {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 18px;
+  scrollbar-width: thin;
+}
+.page > h1 {
+  margin: 1px 0 11px;
+  font-size: 34px;
+  font-weight: 710;
+  line-height: 1.14;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.page label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #737379;
+  background: #eeeef0;
+  border-radius: 11px;
+  padding: 8px 10px;
+}
+.page input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  color: #141416;
+  font-size: 17px;
+  user-select: text;
+}
+.page input::placeholder {
+  color: #737379;
+}
+.page .files {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(clamp(80px, 26cqw, 110px), 1fr)
+  );
+  column-gap: 8px;
+  padding-top: 12px;
+}
+.page .files button {
+  min-width: 0;
+  gap: 3px;
+  font-size: 14px;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  text-align: center;
+}
+.page .files button > span {
+  font-size: clamp(56px, 17cqw, 76px);
+  margin-bottom: 3px;
+}
+.page .files small {
+  color: #686870;
+  font-size: 12px;
+}
+.page .files p {
+  margin-top: 16%;
+  text-align: center;
+  color: #686870;
+}
+.page .preview {
+  letter-spacing: normal;
+  user-select: text;
+}
+.favorites {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid #dedee2;
+  background: #fafafa;
+  color: #67676f;
+  padding: 3px 0;
+}
+.favorites button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 520;
+  letter-spacing: normal;
+}
+.favorites button[aria-current="true"] {
+  color: var(--blue);
+}
+.favorites [aria-hidden] {
+  font-size: 24px;
+}
+@container (max-height: 300px) {
+  .page > h1 {
+    font-size: 25px;
+  }
+  .favorites button {
+    display: flex;
+    align-items: center;
+  }
+  .favorites [aria-hidden] {
+    font-size: 17px;
+  }
+}

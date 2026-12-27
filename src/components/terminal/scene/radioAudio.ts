@@ -6,6 +6,8 @@ const loopEnd = sweep + 76.8;
 export function radioPlayer(invalidate: () => void) {
   const controller = new AbortController();
   let audio: AudioContext | undefined;
+  let output: GainNode | undefined;
+  let enabled = false;
   let recording: Promise<AudioBuffer> | undefined;
   let playback:
     | { source: AudioBufferSourceNode; volume: GainNode; start: number }
@@ -33,7 +35,14 @@ export function radioPlayer(invalidate: () => void) {
       source.loopEnd = loopEnd;
       const volume = context.createGain();
       volume.gain.value = 0.58;
-      source.connect(volume).connect(context.destination);
+      // Keep the dial and broadcast in sync while muting the entire radio,
+      // including its switch and any in-progress fade.
+      if (!output) {
+        output = context.createGain();
+        output.connect(context.destination);
+      }
+      output.gain.value = enabled ? 1 : 0;
+      source.connect(volume).connect(output);
       playback = { source, volume, start: context.currentTime };
       source.start();
       invalidate();
@@ -47,7 +56,7 @@ export function radioPlayer(invalidate: () => void) {
   }
 
   function powerOff() {
-    if (!audio || !playback) return;
+    if (!audio || !playback || !output) return;
     const { source, volume } = playback;
     playback = undefined;
     const now = audio.currentTime;
@@ -57,7 +66,7 @@ export function radioPlayer(invalidate: () => void) {
     // Reuse just the dry switch detent, before the hiss comes in.
     const click = audio.createBufferSource();
     click.buffer = source.buffer;
-    click.connect(audio.destination);
+    click.connect(output);
     click.onended = () => {
       if (!powered && !controller.signal.aborted) void audio?.suspend();
     };
@@ -65,6 +74,10 @@ export function radioPlayer(invalidate: () => void) {
   }
 
   return {
+    setEnabled(next: boolean) {
+      enabled = next;
+      if (output) output.gain.value = enabled && powered ? 1 : 0;
+    },
     toggle() {
       powered = !powered;
       if (powered) void powerOn();

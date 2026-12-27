@@ -1,6 +1,7 @@
 "use client";
 
 import styles from "./Phosphor.module.css";
+import { formatPath } from "@/lib/terminal/utils";
 import type { TerminalLine } from "@/lib/terminal/types";
 
 interface TerminalOutputProps {
@@ -37,32 +38,41 @@ function TerminalLineComponent({ line }: { line: TerminalLine }) {
   );
 }
 
-/**
- * Render a command with its prompt
- */
-export function CommandLine({
-  command,
-  path,
-  user,
-  hostname,
-}: {
-  command: string;
+export interface PromptProps {
   path: string;
   user: string;
   hostname: string;
-}) {
-  const displayPath = path.startsWith("/home/guest")
-    ? path.replace("/home/guest", "~")
-    : path;
+  modern?: boolean;
+}
 
-  return (
-    <div className="break-all">
+export function Prompt({ path, user, hostname, modern }: PromptProps) {
+  return modern ? (
+    <>
+      <span className="term-green">
+        {user}@{hostname}
+      </span>{" "}
+      <span className="term-blue">{formatPath(path)}</span>
+      <span className="term-magenta whitespace-pre"> % </span>
+    </>
+  ) : (
+    <>
       <span className="font-bold text-green-400">
         {user}@{hostname}
       </span>
       <span className="text-green-600">:</span>
-      <span className="font-bold text-green-300">{displayPath}</span>
-      <span className="text-green-600">$ </span>
+      <span className="font-bold text-green-300">{formatPath(path)}</span>
+      <span className="whitespace-pre text-green-600">$ </span>
+    </>
+  );
+}
+
+export function CommandLine({
+  command,
+  ...prompt
+}: PromptProps & { command: string }) {
+  return (
+    <div className="break-all">
+      <Prompt {...prompt} />
       <span className="text-green-300">{command}</span>
     </div>
   );

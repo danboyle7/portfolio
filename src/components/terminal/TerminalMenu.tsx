@@ -64,7 +64,9 @@ export function TerminalMenu({
     >
       <header className={styles.header}>
         <span className={styles.path}>TERMINAL / HELP</span>
-        <span>[ESC] Close</span>
+        <button type="button" onClick={onClose}>
+          [ESC] Close
+        </button>
       </header>
       <div className="terminal-scrollbar min-h-0 flex-1 overflow-y-auto">
         <dl>
@@ -89,8 +91,8 @@ export function TerminalMenu({
         </dl>
       </div>
       <footer>
-        <span>[B] Main menu</span>
-        <span>[F1] Close help</span>
+        <button onClick={onBackToSplash}>[B] Main menu</button>
+        <button onClick={onClose}>[F1] Close help</button>
       </footer>
     </div>
   );

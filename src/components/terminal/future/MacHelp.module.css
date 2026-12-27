@@ -1,0 +1,229 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  color-scheme: light;
+  color: #1d1d1f;
+  font:
+    15px/1.38 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.012em;
+  user-select: none;
+}
+.viewer {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 158px minmax(0, 1fr);
+  width: min(670px, 95cqw);
+  height: min(420px, 92cqh);
+  border-radius: 13px;
+  background: #f4f5f9e8;
+  backdrop-filter: saturate(160%) blur(26px);
+  box-shadow:
+    0 0 0 1px #0003,
+    inset 0 0 0 1px #fffa,
+    0 16px 48px #0004,
+    0 4px 14px #0002;
+  overflow: hidden;
+}
+.viewer button {
+  cursor: pointer;
+}
+.viewer :is(button, article):focus-visible {
+  outline: 2px solid #007aff;
+  outline-offset: -2px;
+}
+.toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px 9px 8px;
+  background: linear-gradient(#ffffffd9, #fafafac9);
+  border-bottom: 1px solid #0002;
+}
+.toolbar button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  margin-right: 36px;
+  border-radius: 50%;
+}
+.toolbar button::before {
+  position: absolute;
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ff5e57;
+  box-shadow:
+    inset 0 0 0 1px #0001,
+    19px 0 #d7d7d7,
+    38px 0 #d7d7d7;
+}
+.toolbar svg {
+  position: relative;
+  width: 10px;
+  stroke: #79110d;
+  stroke-width: 1.4;
+  opacity: 0;
+}
+.toolbar button:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.toolbar strong {
+  font-weight: 620;
+  white-space: nowrap;
+}
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  width: min(190px, 38%);
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 14px;
+  background: #0000000d;
+  color: #66666c;
+  box-shadow: inset 0 0 0 1px #0000000b;
+}
+.toolbar label:focus-within {
+  background: white;
+  outline: 3px solid #3195ff75;
+}
+.toolbar input {
+  min-width: 0;
+  width: 100%;
+  color: #1d1d1f;
+  outline: none;
+  user-select: text;
+}
+.topics,
+.page {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.topics {
+  padding: 16px 9px;
+  border-right: 1px solid #0001;
+}
+.topics > span {
+  display: block;
+  margin: 0 10px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #646469;
+}
+.topics button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 3px;
+  border-radius: 7px;
+}
+.topics [aria-hidden] {
+  font-size: 18px;
+}
+.topics button:hover {
+  background: #0000000d;
+}
+.topics button[aria-current="true"] {
+  background: #0574e9;
+  color: white;
+}
+.topics button[aria-current="true"]:focus-visible {
+  outline-color: white;
+}
+.page {
+  padding: 23px 30px;
+  background: white;
+  user-select: text;
+}
+.page h2 {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin-bottom: 20px;
+}
+.page [aria-hidden] {
+  font-size: 44px;
+}
+.page section + section {
+  margin-top: 15px;
+}
+.page h3 {
+  margin-bottom: 2px;
+  font-weight: 640;
+}
+.page p {
+  color: #414145;
+}
+@container (max-width: 580px) {
+  .viewer {
+    grid-template-columns: 53px minmax(0, 1fr);
+  }
+  .topics {
+    padding: 8px 5px;
+  }
+  .topics span:not([aria-hidden]) {
+    display: none;
+  }
+  .topics button {
+    justify-content: center;
+    padding: 11px 0;
+  }
+  .topics [aria-hidden] {
+    font-size: 22px;
+  }
+  .page {
+    padding: 16px;
+  }
+  .page h2 {
+    font-size: 21px;
+    gap: 10px;
+  }
+  .page [aria-hidden] {
+    font-size: 34px;
+  }
+}
+.viewer[data-mobile="true"] {
+  width: 100%;
+  height: 100%;
+  padding: max(32px, env(safe-area-inset-top)) 0
+    max(24px, env(safe-area-inset-bottom));
+  background: #f6f6fa;
+  border-radius: 0;
+  font-size: 16px;
+}
+.viewer[data-mobile="true"] .toolbar {
+  padding: 0 16px 7px;
+  gap: 8px;
+  background: transparent;
+}
+.viewer[data-mobile="true"] .toolbar button {
+  color: #007aff;
+  height: 44px;
+  width: auto;
+  margin: 0;
+}
+.viewer[data-mobile="true"] .toolbar button::before {
+  display: none;
+}
+.viewer[data-mobile="true"] .toolbar label {
+  flex: 1;
+  min-width: 0;
+}

@@ -226,3 +226,39 @@
   font-size: min(20px, 3.25cqw);
   white-space: pre;
 }
+
+/* The laptop uses a wider glyph cell and a shorter Terminal window. */
+:global([data-shell-window]) .hub {
+  line-height: 1.15;
+}
+:global([data-shell-window]) .banner {
+  margin: 0 0 15px;
+}
+:global([data-shell-window]) .banner h1 {
+  font-size: min(2.55cqw, 14px);
+  text-shadow: none;
+}
+:global([data-shell-window]) .banner p {
+  font-size: 13px;
+}
+:global([data-shell-window]) .directory {
+  padding-block: 9px 5px;
+  border: 1px solid var(--dim);
+}
+:global([data-shell-window]) .directory > div {
+  min-height: 26px;
+}
+:global([data-shell-window]) .guide {
+  margin-block: 8px;
+  font-size: 14px;
+}
+:global([data-shell-window]) .output .frame {
+  font-size: min(15px, 2.22cqw);
+}
+@container (max-width: 510px) {
+  :global([data-shell-window]) .directory > div {
+    grid-template-columns: 3ch 11ch 1fr;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+}

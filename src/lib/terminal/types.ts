@@ -43,6 +43,7 @@ export interface CommandResult {
   clearScreen?: boolean;
   changeDirectory?: string;
   triggerEffect?:
+    | "timetravel"
     | "matrix"
     | "glitch"
     | "reboot"
@@ -69,7 +70,11 @@ export interface Command {
   ) => Promise<CommandResult> | CommandResult;
 }
 
+export type Era = "past" | "present";
+
 export interface CommandContext {
+  era?: Era;
+  mobile?: boolean;
   currentPath: string;
   fileSystem: FileSystemNode;
   history: string[];

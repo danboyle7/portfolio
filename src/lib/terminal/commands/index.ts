@@ -51,6 +51,7 @@ import { hackerCommand } from "./easter-eggs/hacker";
 import { sudoCommand } from "./easter-eggs/sudo";
 import { snakeCommand } from "./easter-eggs/snake";
 import { prometheusCommand } from "./easter-eggs/prometheus";
+import { timetravelCommand } from "./easter-eggs/timetravel";
 import { exitCommand, rebootCommand } from "./exit";
 
 // Command registry
@@ -100,6 +101,7 @@ const allCommands: Command[] = [
   sudoCommand,
   snakeCommand,
   prometheusCommand,
+  timetravelCommand,
 ];
 
 // Initialize command registry
@@ -220,7 +222,10 @@ async function executeSingleCommand(
   if (!command) {
     return {
       output: [
-        createLine(`bash: command not found: ${commandName}`, "error"),
+        createLine(
+          `${context.era === "present" ? "zsh" : "bash"}: command not found: ${commandName}`,
+          "error",
+        ),
         createLine(`Type 'help' to see available commands.`, "system"),
       ],
     };

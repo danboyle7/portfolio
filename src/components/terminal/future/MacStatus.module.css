@@ -1,0 +1,240 @@
+.status {
+  position: relative;
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  height: 100%;
+  font-size: 14px;
+}
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 7px;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.trigger:is(:hover, [aria-expanded="true"]) {
+  background: #ffffff38;
+}
+.trigger[aria-label="Battery"] > span {
+  font-size: 26px;
+}
+.trigger[aria-label="Wi-Fi"] {
+  width: 34px;
+  font-size: 20px;
+}
+.trigger time span {
+  margin-right: 0.6em;
+}
+.panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  display: grid;
+  gap: 9px;
+  width: min(278px, 100cqw - 22px);
+  max-height: calc(100cqh - var(--bar) - 14px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 13px;
+  border-radius: 16px;
+  border: 1px solid #fffc;
+  color: #1f2430;
+  background: #f1f4fbf2;
+  box-shadow:
+    0 0 0 1px #0002,
+    0 9px 26px #0f153e40;
+  font-weight: 450;
+}
+.panel strong {
+  font-weight: 650;
+}
+.row,
+.network,
+.toggle,
+.month,
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row {
+  justify-content: space-between;
+}
+.detail,
+.panel small {
+  color: #596172;
+  font-size: 12px;
+}
+.toggle {
+  min-height: 28px;
+  border-radius: 6px;
+}
+.toggle::after {
+  content: "";
+  margin-left: auto;
+  width: 33px;
+  height: 20px;
+  border-radius: 20px;
+  background: radial-gradient(
+      circle at 10px,
+      white 8px,
+      #0001 8.5px,
+      transparent 9px
+    )
+    #b5bcc9;
+  box-shadow: inset 0 1px 2px #0002;
+}
+.toggle[aria-checked="true"]::after {
+  background-color: #087bf6;
+  background-position: 13px 0;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.tiles button,
+.display {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: #ffffffbc;
+  box-shadow: 0 1px 3px #19305018;
+  border-radius: 12px;
+}
+.tiles button {
+  grid-template-columns: auto 1fr;
+  row-gap: 0;
+  text-align: left;
+  font-weight: 600;
+}
+.tiles button:hover,
+.display:hover {
+  background: white;
+}
+.tiles small {
+  font-weight: 450;
+}
+.tiles button > span:first-child,
+.network > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  grid-row: span 2;
+  border-radius: 50%;
+  background: #087bf6;
+  color: white;
+  font-size: 18px;
+}
+.tiles button[aria-checked="false"] > span {
+  background: #dcdfe9;
+  color: #464f61;
+}
+.network svg {
+  margin-left: auto;
+  color: #565c6a;
+}
+.slider {
+  position: relative;
+  font-size: 17px;
+  color: #747b8f;
+}
+.slider > span {
+  position: absolute;
+  left: 5px;
+  z-index: 1;
+}
+.slider input {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  margin: 0;
+  border-radius: 18px;
+  background: #c3cad8;
+  box-shadow:
+    inset 0 1px 2px #0002,
+    0 0 0 1px #0001;
+  overflow: hidden;
+  cursor: pointer;
+}
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 4px #0004,
+    -260px 0 0 247px white;
+}
+.slider input::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 4px #0004,
+    -260px 0 0 247px white;
+}
+.month {
+  gap: 0;
+}
+.month strong {
+  margin-right: auto;
+}
+.month button {
+  padding: 5px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.month button:hover,
+.toggle:hover {
+  background: #25304c0c;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.calendar b {
+  font-size: 11px;
+  color: #686e7a;
+  padding-bottom: 4px;
+}
+.calendar span {
+  text-align: center;
+  width: 27px;
+  line-height: 27px;
+}
+.calendar [aria-current] {
+  border-radius: 50%;
+  background: #e42e3d;
+  color: white;
+}
+@container (max-width: 800px) {
+  .trigger time span {
+    display: none;
+  }
+}
+@container (max-width: 650px) {
+  .trigger:is([aria-label="Battery"], [aria-label="Wi-Fi"]) {
+    display: none;
+  }
+  .trigger {
+    padding-inline: 5px;
+  }
+}
+@container (max-width: 410px) {
+  .trigger[aria-label="Clock"] {
+    display: none;
+  }
+}

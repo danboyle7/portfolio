@@ -4,6 +4,8 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
+  type Ref,
   useRef,
   useState,
   type ReactNode,
@@ -17,20 +19,38 @@ import {
   VolumeX,
   Power,
   Keyboard,
+  Smartphone,
 } from "lucide-react";
+import { PhoneContext, type DeviceView } from "./future/phone";
+import { MacContext } from "./future/mac";
+import { MacHelp, type HelpTopic } from "./future/MacHelp";
+import { LaptopBackdrop } from "./future/FutureDesktop";
+import { createPhoneState } from "./future/phoneState";
 import { focusShell } from "./scene/input";
 import type { Action, Settings, mountWorkstation } from "./scene/workstation";
 import "@fontsource/vt323/latin-400.css";
 import styles from "./ComputerBackground.module.css";
 import { TerminalMenu } from "./TerminalMenu";
 
+export interface DeskHandle {
+  modern: boolean;
+  ready: boolean;
+  fly: (amount: number) => void;
+}
+
 interface ComputerBackgroundProps {
+  ref?: Ref<DeskHandle>;
+  modern?: boolean;
+  compact: boolean;
+  view: DeviceView;
+  onView: (view?: DeviceView) => void;
+  traveling?: boolean;
   children: ReactNode;
   onBack?: () => void;
   onHelp?: () => void;
   onCommand?: (command: string) => void;
   busy?: boolean;
-  showHelp?: boolean;
+  help?: HelpTopic;
 }
 
 const defaults: Settings = {
@@ -42,25 +62,78 @@ const defaults: Settings = {
 };
 
 export function ComputerBackground({
+  ref,
+  modern = false,
+  compact,
+  view,
+  onView,
+  traveling = false,
   children,
   onBack,
   onHelp,
   onCommand,
   busy = false,
-  showHelp = false,
+  help,
 }: ComputerBackgroundProps) {
+  const showHelp = !!help;
   const canvas = useRef<HTMLCanvasElement>(null);
   const screen = useRef<HTMLDivElement>(null);
+  const laptopBackdrop = useRef<HTMLDivElement>(null);
   const mobileKeyboard = useRef<HTMLInputElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
   const station = useRef<ReturnType<typeof mountWorkstation>>(null);
   const [settings, setSettings] = useState(defaults);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const { focus, power, brightness, sound } = settings;
+  const [phoneState] = useState(createPhoneState);
+  const phone = view === "unlocked";
+  const locked = view === "locked";
+  const handset = view === "desk" || (compact && phone) ? undefined : view;
+
+  // On iOS the keyboard shrinks the visual viewport independently of the
+  // page. Keep both the shell prompt and the Home indicator above it.
+  useLayoutEffect(() => {
+    const view = window.visualViewport;
+    const element = screen.current;
+    if (!compact || !phone || !view || !element) return;
+    const resize = () => {
+      element.style.setProperty("--phone-height", view.height + "px");
+      element.style.setProperty("--phone-top", view.offsetTop + "px");
+      const output = element.querySelector("[data-shell-window] main");
+      if (output?.contains(document.activeElement))
+        output.scrollTop = output.scrollHeight;
+    };
+    resize();
+    view.addEventListener("resize", resize);
+    view.addEventListener("scroll", resize);
+    return () => {
+      view.removeEventListener("resize", resize);
+      view.removeEventListener("scroll", resize);
+    };
+  }, [compact, phone]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      modern,
+      ready: status !== "loading",
+      fly: (amount) => station.current?.fly(amount),
+    }),
+    [modern, status],
+  );
 
   const act = useCallback(
     (action: Action, value?: number) => {
-      if (action === "brightness") {
+      if (action === "phone" || action === "unlock") {
+        if (showHelp) onHelp?.();
+        if (compact) onView();
+        else onView(action === "unlock" || locked ? "unlocked" : "locked");
+        setSettings((prev) => ({ ...prev, focus: false, power: true }));
+      } else if (action === "focus" && (compact || handset)) {
+        if (showHelp) onHelp?.();
+        onView(compact && (phone || locked) ? "desk" : undefined);
+        setSettings((prev) => ({ ...prev, focus: false, power: true }));
+      } else if (action === "brightness") {
         setSettings((prev) => ({ ...prev, brightness: value ?? 1 }));
       } else if (
         action === "focus" ||
@@ -68,14 +141,14 @@ export function ComputerBackground({
         action === "sound" ||
         action === "lamp"
       ) {
-        if (action === "sound" && !sound) station.current?.click();
         if (action === "power" && showHelp) onHelp?.();
         setSettings((prev) => ({ ...prev, [action]: !prev[action] }));
       } else if (action === "help") {
+        if (compact || locked) onView();
         setSettings((prev) => ({
           ...prev,
           power: true,
-          focus: prev.focus || window.innerWidth <= 740,
+          focus: !compact && (prev.focus || window.innerWidth <= 740),
         }));
         onHelp?.();
       } else if (!busy && power) {
@@ -83,7 +156,18 @@ export function ComputerBackground({
         setSettings((prev) => ({ ...prev, focus: true }));
       }
     },
-    [onCommand, busy, power, onHelp, showHelp, sound],
+    [
+      onCommand,
+      busy,
+      power,
+      onHelp,
+      showHelp,
+      compact,
+      handset,
+      locked,
+      phone,
+      onView,
+    ],
   );
 
   // Scene listeners live as long as the desk, even across terminal reboots.
@@ -99,17 +183,23 @@ export function ComputerBackground({
       station.current?.dispose();
       station.current = null;
       setSettings(defaults);
+      onView();
       setStatus("flat");
     };
     element.addEventListener("webglcontextlost", fallback);
-    void import("./scene/workstation")
-      .then(({ mountWorkstation }) => {
+    void Promise.all([
+      import("./scene/workstation"),
+      modern ? import("./scene/futureDesk") : undefined,
+    ])
+      .then(([{ mountWorkstation }, future]) => {
         if (!active) return;
         station.current = mountWorkstation(
           element,
           screen.current!,
           defaults,
           (action, value) => actionRef.current(action, value),
+          future?.buildFutureDesk(phoneState),
+          laptopBackdrop.current ?? undefined,
         );
         setStatus(station.current ? "ready" : "flat");
       })
@@ -128,26 +218,40 @@ export function ComputerBackground({
       station.current?.dispose();
       station.current = null;
     };
-  }, []);
+  }, [modern, phoneState, onView]);
 
   useLayoutEffect(() => {
-    station.current?.update(settings);
-  }, [settings, status]);
+    station.current?.update({ ...settings, handset });
+  }, [settings, status, handset, compact]);
 
   // Restore the exact input or app that owned focus before a power cycle or
   // help dialog. The terminal process and any partially typed line stay alive.
   useLayoutEffect(() => {
     const surface = screen.current;
-    if (!power || showHelp || status === "loading" || !surface) return;
+    if (
+      !power ||
+      locked ||
+      traveling ||
+      showHelp ||
+      status === "loading" ||
+      !surface
+    )
+      return;
     const target = lastFocus.current;
     if (target && surface.contains(target))
       target.focus({ preventScroll: true });
-    else if (!busy) focusShell(surface);
-  }, [power, showHelp, status, busy]);
+    else if (!busy && !modern) focusShell(surface);
+  }, [power, showHelp, status, busy, modern, traveling, locked]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.altKey || showHelp)
+      if (
+        traveling ||
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.altKey ||
+        showHelp
+      )
         return;
       if (event.ctrlKey) {
         if (event.key.toLowerCase() === "h") {
@@ -156,7 +260,17 @@ export function ComputerBackground({
         }
         return;
       }
-      if (event.key === "Escape" && focus && !busy) {
+      if (
+        locked &&
+        !(event.target instanceof HTMLButtonElement) &&
+        (event.key === "Enter" || event.key === "ArrowUp" || event.key === " ")
+      ) {
+        event.preventDefault();
+        act("unlock");
+      } else if (event.key === "Escape" && handset && !busy) {
+        event.preventDefault();
+        act("focus");
+      } else if (event.key === "Escape" && focus && !busy) {
         event.preventDefault();
         setSettings((prev) => ({ ...prev, focus: false }));
       } else if (event.key === "F1") {
@@ -172,14 +286,15 @@ export function ComputerBackground({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [focus, busy, power, status, act, showHelp]);
+  }, [focus, busy, power, status, act, showHelp, traveling, locked, handset]);
 
   // Touch devices can summon their keyboard from the outer toolbar. The
   // CRT receives the same keystrokes as a desktop app, never tap commands.
   function openKeyboard() {
     const surface = screen.current;
     if (!surface) return;
-    if (status === "ready" && !focus) act("focus");
+    if (status === "ready" && !focus && !phone) act("focus");
+    if (phone && focusShell(surface)) return;
     const target = lastFocus.current;
     if (
       surface.contains(target) &&
@@ -198,19 +313,50 @@ export function ComputerBackground({
       new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
     );
   }
+  // Above normal brightness lift the shadows while preserving white.
+  // Multiplying all channels would erase pale controls in macOS.
+  const contrast = 1 - 0.5 * (brightness - 1);
+  const filter =
+    brightness === 1
+      ? undefined
+      : modern && brightness > 1
+        ? `contrast(${contrast}) brightness(${2 / (1 + contrast)})`
+        : `brightness(${brightness})`;
   const ready = status === "ready";
   const flat = status === "flat";
   return (
-    <div className={styles.desk} data-status={status} data-focus={focus}>
+    <div
+      className={`${styles.desk} ${modern ? styles.modern : ""}`}
+      data-status={status}
+      data-focus={focus && !compact}
+      data-phone={phone}
+      data-handset={handset}
+      data-fullscreen={compact && phone}
+      inert={traveling}
+    >
       <canvas className={styles.canvas} ref={canvas} aria-hidden="true" />
-      <div className={styles.lens} aria-hidden="true" />
+      {!modern && <div className={styles.lens} aria-hidden="true" />}
+      {modern && (
+        <div ref={laptopBackdrop} className={styles.backdrop} aria-hidden>
+          {handset === "unlocked" && <LaptopBackdrop />}
+        </div>
+      )}
       <div
         ref={screen}
         className={styles.screen}
         data-powered={power}
+        inert={locked}
+        onClickCapture={(event) => {
+          if (compact && !phone && ready) {
+            event.preventDefault();
+            event.stopPropagation();
+            act("focus");
+          }
+        }}
         onMouseDown={(event) => {
           // Keep the active keyboard target without turning text into controls.
           if (
+            !modern &&
             busy &&
             !(
               event.target instanceof HTMLInputElement ||
@@ -222,6 +368,7 @@ export function ComputerBackground({
         onMouseUp={() => {
           if (
             power &&
+            !modern &&
             !busy &&
             screen.current &&
             !window.getSelection()?.toString()
@@ -235,14 +382,35 @@ export function ComputerBackground({
           onFocusCapture={(e) => {
             lastFocus.current = e.target;
           }}
-          style={{
-            filter:
-              brightness === 1 ? undefined : "brightness(" + brightness + ")",
-          }}
+          style={{ filter }}
         >
-          {status !== "loading" && children}
+          <PhoneContext.Provider
+            value={
+              phone
+                ? {
+                    state: phoneState,
+                    sound,
+                    toggleSound: () => act("sound"),
+                    keyboard: openKeyboard,
+                    desk: ready ? () => act("focus") : undefined,
+                    back: onBack,
+                  }
+                : undefined
+            }
+          >
+            <MacContext.Provider
+              value={
+                modern && !phone ? { ready, brightness, sound, act } : null
+              }
+            >
+              {status !== "loading" && children}
+            </MacContext.Provider>
+          </PhoneContext.Provider>
         </div>
-        {showHelp && onHelp && (
+        {help && onHelp && modern && (
+          <MacHelp topic={help} phone={phone} onClose={onHelp} />
+        )}
+        {showHelp && onHelp && !modern && (
           <TerminalMenu
             onClose={onHelp}
             onBackToSplash={onBack ?? onHelp}
@@ -250,7 +418,7 @@ export function ComputerBackground({
             onAction={act}
           />
         )}
-        <div className={styles.glass} aria-hidden="true" />
+        {!modern && <div className={styles.glass} aria-hidden="true" />}
       </div>
 
       <nav
@@ -268,7 +436,7 @@ export function ComputerBackground({
           </button>
         )}
         <div className={styles.actions}>
-          {power && !showHelp && (
+          {power && !showHelp && !handset && (
             <button
               type="button"
               className={styles.keyboard}
@@ -290,7 +458,7 @@ export function ComputerBackground({
           {ready && (
             <button
               type="button"
-              aria-label="Keyboard sound"
+              aria-label="Desk sound"
               aria-pressed={sound}
               onClick={() => act("sound")}
             >
@@ -299,20 +467,37 @@ export function ComputerBackground({
           )}
           <button
             type="button"
-            aria-label="Help"
+            aria-label={modern && !phone ? "Mac Help" : "Help"}
             aria-keyshortcuts="F1"
             onClick={() => act("help")}
           >
             <CircleHelp /> Help
           </button>
+          {ready && modern && !compact && !phone && (
+            <button
+              type="button"
+              onClick={() => act("phone")}
+              aria-label={locked ? "Unlock iPhone" : "Pick up iPhone"}
+              title={locked ? "Unlock iPhone" : "Pick up iPhone"}
+            >
+              <Smartphone />
+              {locked && "Unlock"}
+            </button>
+          )}
           {ready && (
             <button
               type="button"
               aria-keyshortcuts="F2"
               onClick={() => act("focus")}
             >
-              {focus ? <Minimize /> : <Maximize />}
-              {focus ? "Desk view" : "Focus"}
+              {focus || handset ? <Minimize /> : <Maximize />}
+              {handset
+                ? "Desk view"
+                : compact
+                  ? "iPhone"
+                  : focus
+                    ? "Desk view"
+                    : "Focus"}
             </button>
           )}
         </div>

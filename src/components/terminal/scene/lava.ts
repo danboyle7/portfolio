@@ -336,9 +336,10 @@ export function createLavaLamp() {
     [0, 0, 0],
     heater,
   );
+  const lightIntensity = 8.5;
   const light = place(
     group,
-    new THREE.PointLight(0xff8a28, 8.5, 6, 2),
+    new THREE.PointLight(0xff8a28, lightIntensity, 6, 2),
     [0, 1.76, 0.12],
   );
   const halo = paint(128, 128, (ctx) => {
@@ -393,16 +394,19 @@ export function createLavaLamp() {
   return {
     group,
     setPower(on: boolean) {
-      if (on === light.visible) return;
-      materials.power.value = on ? 1 : 0;
-      light.visible = haze.visible = bubbles.visible = on;
-      collar.emissiveIntensity = on ? 1 : 0;
+      const power = on ? 1 : 0;
+      if (materials.power.value === power) return;
+      materials.power.value = power;
+      // Changing the light count recompiles the desk shaders on first switch-off.
+      light.intensity = lightIntensity * power;
+      haze.visible = bubbles.visible = on;
+      collar.emissiveIntensity = power;
       metal.emissiveIntensity = on ? 1 : 0.2;
       heater.color.set(on ? "#ffe992" : "#392519");
       previous = undefined;
     },
     update(time: number) {
-      if (!light.visible) return;
+      if (!materials.power.value) return;
       previous ??= time;
       const delta = time - previous;
       if (delta < 1 / 31) return;

@@ -31,6 +31,7 @@ export function focusShell(screen: HTMLElement) {
   const field = screen.querySelector<HTMLInputElement>(
     ".terminal-input:not(:disabled)",
   );
+  if (field?.closest("[inert], [hidden]")) return null;
   field?.focus({ preventScroll: true });
   return field;
 }
@@ -129,6 +130,7 @@ export function virtualKeyboard(screen: HTMLElement) {
 // Short mechanical effects share one context, independent of the radio.
 export function deskSounds() {
   let context: AudioContext | undefined;
+  let output: GainNode | undefined;
   // SpaceJoe's CC0 Rubik Cube Turns 5–8, trimmed to four 250 ms takes.
   // https://freesound.org/people/SpaceJoe/sounds/486581/ through 486584
   const cubeData = fetch("/workstation/cube-turns.mp3")
@@ -138,16 +140,27 @@ export function deskSounds() {
   let lastTake = -1;
 
   function wake() {
-    if (!window.AudioContext) return;
-    context ??= new AudioContext();
+    if (!context || !output) return;
     if (context.state === "suspended") void context.resume();
-    return context;
+    return { audio: context, destination: output };
   }
 
   return {
+    setEnabled(enabled: boolean) {
+      if (!enabled) {
+        // Drop the entire queue. A quick unmute must not replay old turns.
+        output?.disconnect();
+        output = undefined;
+      } else if (!output && window.AudioContext) {
+        context ??= new AudioContext();
+        output = context.createGain();
+        output.connect(context.destination);
+      }
+    },
     key() {
-      const audio = wake();
-      if (!audio) return;
+      const sound = wake();
+      if (!sound) return;
+      const { audio, destination } = sound;
       const source = audio.createBufferSource();
       const buffer = audio.createBuffer(
         1,
@@ -164,18 +177,20 @@ export function deskSounds() {
       source.buffer = buffer;
       const filter = audio.createBiquadFilter();
       filter.frequency.value = 2100 + Math.random() * 700;
-      source.connect(filter).connect(audio.destination);
+      source.connect(filter).connect(destination);
       source.start();
     },
     cubeTurn(instant: boolean, delay: number) {
-      const audio = wake();
-      if (!audio) return;
+      const sound = wake();
+      if (!sound) return;
+      const { audio, destination } = sound;
       const when = audio.currentTime + delay;
       turns ??= cubeData
         .then((data) => data && audio.decodeAudioData(data))
         .catch(() => undefined);
       void turns.then((buffer) => {
-        if (!buffer || audio.state === "closed") return;
+        if (!buffer || destination !== output || audio.state === "closed")
+          return;
         // Choose a different take each time, keeping the recorded pitch.
         const choices = lastTake < 0 ? 4 : 3;
         lastTake = (lastTake + 1 + Math.floor(Math.random() * choices)) % 4;
@@ -188,7 +203,7 @@ export function deskSounds() {
         const skip = instant ? 0.135 : 0;
         gain.gain.setValueAtTime(0, start);
         gain.gain.linearRampToValueAtTime(0.77, start + 0.004);
-        source.connect(gain).connect(audio.destination);
+        source.connect(gain).connect(destination);
         source.start(start, lastTake * 0.25 + skip, 0.25 - skip);
       });
     },

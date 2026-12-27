@@ -82,7 +82,7 @@ export const helpCommand: Command = {
         createLine("  UTILITIES", "success"),
         createLine("  ---------", "system"),
         createLine("  whoami         Display current user", "output"),
-        createLine("  date           Display current date/time", "output"),
+        createLine("  date           Display the current date", "output"),
         createLine("  echo <text>    Print text to terminal", "output"),
         createLine("  env            List environment variables", "output"),
         createLine("  history        Show command history", "output"),

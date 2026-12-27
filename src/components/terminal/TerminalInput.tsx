@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { formatPath, resolvePath } from "@/lib/terminal/utils";
+import { Prompt } from "./TerminalOutput";
+import { resolvePath } from "@/lib/terminal/utils";
 import { getCommandSuggestions } from "@/lib/terminal/commands";
 import { listDirectory } from "@/lib/terminal/file-system";
 import type { FileSystemNode } from "@/lib/terminal/types";
@@ -13,6 +14,7 @@ interface TerminalInputProps {
   onSubmit: (command: string) => void;
   commandHistory: string[];
   fileSystem: FileSystemNode;
+  modern?: boolean;
   disabled?: boolean;
 }
 
@@ -23,6 +25,7 @@ export function TerminalInput({
   onSubmit,
   commandHistory,
   fileSystem,
+  modern,
   disabled = false,
 }: TerminalInputProps) {
   const [input, setInput] = useState("");
@@ -33,8 +36,6 @@ export function TerminalInput({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultIndex, setSearchResultIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const displayPath = formatPath(currentPath);
 
   // Search history for matching entries (reverse search)
   const searchHistory = useCallback(
@@ -328,12 +329,12 @@ export function TerminalInput({
     >
       {/* Text that wraps to the left edge */}
       <div className="break-all">
-        <span className="font-bold text-green-400">
-          {user}@{hostname}
-        </span>
-        <span className="text-green-600">:</span>
-        <span className="font-bold text-green-300">{displayPath}</span>
-        <span className="whitespace-pre text-green-600">$ </span>
+        <Prompt
+          user={user}
+          hostname={hostname}
+          path={currentPath}
+          modern={modern}
+        />
         <span className="whitespace-pre-wrap text-green-300">
           {textBeforeCursor}
         </span>

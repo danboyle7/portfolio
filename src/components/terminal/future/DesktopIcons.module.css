@@ -1,0 +1,24 @@
+.icon,
+.symbol {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+
+.icon {
+  background: url(./desktop-icons.webp) no-repeat 0 0 / 900% 100%;
+  /* AppKit leaves a 25px margin around the artwork in each 256px cell. */
+  scale: 1.24;
+}
+
+.symbol {
+  background-color: currentColor;
+  mask: url(./symbols.webp) no-repeat 0 0 / 1300% 100%;
+}
+
+.phoneApp {
+  background-image: url(./iphone-apps.webp);
+  background-size: 800% 100%;
+}
