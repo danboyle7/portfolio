@@ -1,0 +1,228 @@
+.header {
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2ch;
+  padding: 7px 2.4ch;
+  color: var(--phosphor);
+  background: var(--ink);
+  border-bottom: 1px solid var(--color-green-800);
+  font-size: 20px;
+  line-height: 1.1;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.header .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.hub {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ink);
+}
+.hub:focus-visible {
+  outline: none;
+}
+.banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 2px 0 25px;
+}
+.banner h1 {
+  font:
+    600 min(2.56cqw, 18px)/0.91 var(--font-fira-code),
+    monospace;
+  font-variant-ligatures: none;
+  white-space: pre;
+  color: var(--bright);
+  text-shadow:
+    0 0 3px #46ff66ad,
+    0 0 10px #4aff657a;
+}
+.banner p {
+  display: flex;
+  align-items: center;
+  color: var(--phosphor);
+  gap: 2ch;
+  line-height: 1;
+  margin-top: 6px;
+  letter-spacing: 0.12em;
+}
+.banner p::before,
+.banner p::after {
+  content: "";
+  background: currentColor;
+  height: 1px;
+  width: 5ch;
+}
+.directory {
+  position: relative;
+  margin-inline: 1px;
+  padding: 14px 1ch 9px;
+  border: 3px double var(--dim);
+}
+.directory h2 {
+  position: absolute;
+  top: 0;
+  transform: translateY(-55%);
+  left: 2ch;
+  padding: 0 1ch;
+  background: var(--ink);
+  color: var(--bright);
+}
+.directory > div {
+  display: grid;
+  grid-template-columns: 4ch 13ch 1fr;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  gap: 1ch;
+  padding: 0 1ch;
+  color: var(--phosphor);
+  text-align: left;
+}
+.directory strong {
+  color: var(--bright);
+  font-weight: 400;
+}
+.directory > div span:first-child {
+  color: var(--dim);
+}
+.directory > div[aria-current="true"] {
+  background: var(--phosphor);
+  color: var(--ink);
+  text-shadow: none;
+  outline: none;
+}
+.directory > div[aria-current="true"] :is(span, strong) {
+  color: inherit;
+}
+.guide {
+  display: flex;
+  justify-content: space-between;
+  margin: 13px 0;
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+@container (max-width:580px) {
+  .header {
+    font-size: 18px;
+    gap: 1ch;
+    padding: 7px 1.5ch;
+  }
+  .header .version,
+  .guide span:last-child {
+    display: none;
+  }
+  .banner {
+    margin: 16px 0 30px;
+  }
+  .banner h1 {
+    font-size: 2.53cqw;
+  }
+  .banner p {
+    margin-top: 13px;
+    font-size: 18px;
+  }
+  .directory {
+    padding: 15px 0.5ch 6px;
+  }
+  .directory > div {
+    min-height: 45px;
+    grid-template-columns: 3ch 10ch 1fr;
+    padding: 0.25em 0.5ch;
+  }
+  .guide {
+    margin-block: 17px;
+  }
+}
+
+@container (max-width:355px) {
+  .directory > div {
+    font-size: 17px;
+  }
+  .banner p {
+    gap: 1ch;
+  }
+}
+.menu {
+  position: absolute;
+  inset: 0;
+  z-index: 250;
+  background: var(--ink);
+  color: var(--phosphor);
+  font: 20px/1.08 var(--font-mono);
+  outline: none;
+  display: flex;
+  flex-direction: column;
+}
+.menu footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 2ch;
+  border-top: 1px solid var(--color-green-800);
+}
+.menu dl {
+  margin: 8px 2ch;
+}
+.menu dl div {
+  display: grid;
+  grid-template-columns: 15ch 1fr;
+  gap: 1.2ch;
+  padding: 4px 0;
+}
+.menu dt {
+  color: var(--bright);
+}
+@container (max-width:510px) {
+  .menu {
+    font-size: 18px;
+  }
+  .menu dl div {
+    grid-template-columns: 12ch 1fr;
+    padding: 8px 0;
+  }
+  .menu footer {
+    padding: 10px 8px;
+  }
+}
+
+.output {
+  /* VT323 uses a .4em cell, fitting 80 columns on the 704px display. */
+  font-size: min(20px, var(--terminal-font-size));
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.output div:empty {
+  height: 0.55em;
+}
+.output [data-kind="system"] {
+  color: var(--dim);
+}
+.output [data-kind="success"],
+.output [data-kind="warning"] {
+  color: var(--bright);
+}
+.output [data-kind="error"]::before {
+  content: " ! ";
+  background: var(--phosphor);
+  color: var(--ink);
+  text-shadow: none;
+  margin-right: 1ch;
+}
+.output [data-kind="ascii"] {
+  line-height: 1;
+  white-space: pre;
+  font-size: min(20px, 4.45cqw);
+}
+.output .frame {
+  font-size: min(20px, 3.25cqw);
+  white-space: pre;
+}

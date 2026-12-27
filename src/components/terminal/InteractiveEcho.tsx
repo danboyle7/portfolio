@@ -22,8 +22,8 @@ export function InteractiveEcho({ onExit }: InteractiveEchoProps) {
 
   // Focus input on mount
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!isTyping) inputRef.current?.focus({ preventScroll: true });
+  }, [isTyping]);
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -121,45 +121,48 @@ export function InteractiveEcho({ onExit }: InteractiveEchoProps) {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // Allow Ctrl+C to exit
-    if (e.key === "c" && (e.ctrlKey || e.metaKey)) {
+    if (e.key === "Escape" || (e.key === "c" && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
       onExit();
     }
   };
 
   return (
-    <div className="font-mono">
+    <div className="flex h-full flex-col bg-black p-3 font-mono">
+      <div className="mb-2 border-b border-green-900 pb-1 text-xs tracking-widest text-green-500">
+        /dev/echo
+      </div>
       {/* Chat history */}
       <div
         ref={containerRef}
-        className="mb-4 max-h-[60vh] space-y-1 overflow-y-auto"
+        className="mb-2 min-h-0 flex-1 space-y-px overflow-y-auto"
       >
         {messages.map((msg) => (
           <div key={msg.id} className={msg.text === "" ? "h-4" : ""}>
             {msg.text &&
               (msg.sender === "user" ? (
                 <div className="text-green-400">
-                  <span className="text-gray-500">[YOU]:</span> {msg.text}
+                  <span className="text-green-700">[YOU]:</span> {msg.text}
                 </div>
               ) : (
-                <div className="text-cyan-400">
-                  <span className="text-cyan-600">[ECHO]:</span> {msg.text}
+                <div className="text-green-400">
+                  <span className="text-green-700">[ECHO]:</span> {msg.text}
                 </div>
               ))}
           </div>
         ))}
 
         {isTyping && (
-          <div className="animate-pulse text-cyan-400">
-            <span className="text-cyan-600">[ECHO]:</span>{" "}
-            <span className="text-gray-500">...</span>
+          <div className="animate-pulse text-green-400">
+            <span className="text-green-700">[ECHO]:</span>{" "}
+            <span className="text-green-700">...</span>
           </div>
         )}
       </div>
 
       {/* Input line */}
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
-        <span className="text-gray-500">[YOU]:</span>
+        <span className="text-green-700">[YOU]:</span>
         <input
           ref={inputRef}
           type="text"
@@ -170,14 +173,14 @@ export function InteractiveEcho({ onExit }: InteractiveEchoProps) {
             isTyping ? "Waiting for ECHO..." : "Type your message..."
           }
           disabled={isTyping}
-          className="terminal-input flex-1 border-none bg-transparent text-green-400 placeholder-gray-600 outline-none focus:outline-none"
+          className="terminal-input flex-1 border-none bg-transparent text-green-400 placeholder-green-800 outline-none focus:outline-none"
           spellCheck={false}
           autoComplete="off"
         />
       </form>
 
       {/* Help hint */}
-      <div className="mt-4 text-xs text-gray-600">
+      <div className="mt-2 border-t border-green-900 pt-1 text-xs text-green-600">
         Type &apos;help&apos; for conversation topics | &apos;exit&apos; to
         disconnect | Ctrl+C to force quit
       </div>

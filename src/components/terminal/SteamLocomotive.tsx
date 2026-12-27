@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface SteamLocomotiveProps {
   onComplete: () => void;
@@ -67,76 +67,65 @@ const WHEEL_FRAMES = [
 ];
 
 export function SteamLocomotive({ onComplete }: SteamLocomotiveProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState(100); // Start off-screen right (percentage)
-  const [smokeFrame, setSmokeFrame] = useState(0);
-  const [wheelFrame, setWheelFrame] = useState(0);
-  const tickRef = useRef(0);
+  const train = useRef<HTMLSpanElement>(null);
+  const [frame, setFrame] = useState(0);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      tickRef.current += 1;
+    const node = train.current;
+    if (!node) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wheels = reduced
+      ? undefined
+      : window.setInterval(() => {
+          setFrame((f) => (f + 1) % WHEEL_FRAMES.length);
+        }, 128);
 
-      setPosition((prev) => {
-        const newPos = prev - 1.5; // Move left
-        // Train is done when it's fully off screen left (use -150 to ensure fully gone)
-        if (newPos < -150) {
-          clearInterval(interval);
-          setTimeout(onComplete, 100);
-          return prev;
-        }
-        return newPos;
-      });
-
-      // Wheel animation every 4 ticks (slower than movement)
-      if (tickRef.current % 4 === 0) {
-        setWheelFrame((f) => (f + 1) % 4);
+    // The travel distance includes the rendered consist, even on a narrow CRT.
+    const travel = reduced
+      ? undefined
+      : node.animate(
+          [
+            { transform: "translateX(100cqw)" },
+            { transform: "translateX(-100%)" },
+          ],
+          { duration: 4500, fill: "forwards" },
+        );
+    const timer = window.setTimeout(onComplete, reduced ? 1300 : 4500);
+    function skip(event: KeyboardEvent) {
+      if (event.defaultPrevented || train.current?.closest("[inert]")) return;
+      if (event.key === "Escape" || event.key.toLowerCase() === "q") {
+        event.preventDefault();
+        onComplete();
       }
-
-      // Smoke animation every 8 ticks (even slower)
-      if (tickRef.current % 8 === 0) {
-        setSmokeFrame((f) => (f + 1) % 2);
-      }
-    }, 40); // ~25fps
-
-    return () => clearInterval(interval);
+    }
+    window.addEventListener("keydown", skip);
+    return () => {
+      travel?.cancel();
+      clearInterval(wheels);
+      clearTimeout(timer);
+      window.removeEventListener("keydown", skip);
+    };
   }, [onComplete]);
 
-  // Compose the full train from parts
-  const currentSmoke = SMOKE_FRAMES[smokeFrame] ?? SMOKE_FRAMES[0]!;
-  const currentWheels = WHEEL_FRAMES[wheelFrame] ?? WHEEL_FRAMES[0]!;
-  const fullTrain = [...currentSmoke, ...TRAIN_BODY, ...currentWheels];
-
+  const smoke = SMOKE_FRAMES[Math.floor(frame / 2)]!;
+  const wheels = WHEEL_FRAMES[frame]!;
   return (
-    <div
-      ref={containerRef}
-      className="relative h-full w-full overflow-hidden font-mono"
-      style={{ fontSize: "12px", lineHeight: "14px", backgroundColor: "#000" }}
-    >
-      <pre
-        className="absolute whitespace-pre text-white"
-        style={{
-          left: `${position}%`,
-          top: "50%",
-          transform: "translateY(-50%)",
-          fontFamily: "monospace",
-          background: "transparent",
-          backgroundColor: "transparent",
-          margin: 0,
-          padding: 0,
-        }}
+    <div className="terminal-text relative flex h-full w-full items-center overflow-hidden bg-black text-left text-green-300">
+      <span
+        ref={train}
+        aria-hidden="true"
+        className="block shrink-0 whitespace-pre"
+        style={{ fontSize: "clamp(11px, 2.8cqw, 21px)", lineHeight: 1 }}
       >
-        {fullTrain.map((line, i) => (
-          <React.Fragment key={i}>
-            {i < 5 ? (
-              <span className="text-gray-400">{line}</span>
-            ) : (
-              <span className="text-white">{line}</span>
-            )}
-            {"\n"}
-          </React.Fragment>
-        ))}
-      </pre>
+        <span className="text-green-600">
+          {smoke.join("\n")}
+          {"\n"}
+        </span>
+        {[...TRAIN_BODY, ...wheels].join("\n")}
+      </span>
+      <span className="absolute right-4 bottom-3 text-green-500">
+        Press Esc to skip
+      </span>
     </div>
   );
 }

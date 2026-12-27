@@ -1,6 +1,6 @@
 # Terminal Portfolio
 
-An interactive terminal-styled portfolio website built with Next.js, featuring a fully functional command-line interface, CRT effects, and a retro computer aesthetic.
+A Next.js portfolio with a keyboard-driven green terminal in a Three.js workstation and a separate modern view.
 
 ![Terminal Portfolio](./private/preview.png)
 
@@ -15,7 +15,7 @@ An interactive terminal-styled portfolio website built with Next.js, featuring a
 ### Interactive Applications
 - **Portfolio Hub** - Browse experience, skills, projects, education, and hobbies
 - **Blog** - Interactive searchable blog with full post viewing
-- **Contact** - Send messages directly from the terminal
+- **Contact** - Look up contact details and social profiles
 - **Snake** - Classic snake game, playable in the terminal
 - **Hidden Easter Eggs** - Discover secrets hidden throughout the system
 
@@ -24,11 +24,13 @@ An interactive terminal-styled portfolio website built with Next.js, featuring a
 - Matrix rain animation
 - Glitch effects
 - Boot sequence animation
-- Retro computer frame with working power and zoom buttons
+- Modeled CRT with mechanical power and zoom switches and a brightness thumbwheel
+- Animated lava lamp, steaming coffee, working keyboard and a local-time clock
 
 ### 📱 Responsive Design
 - Scales gracefully from desktop to mobile
-- Computer frame on larger screens, clean terminal on mobile
+- Focus mode enlarges the CRT on desktop and uses a full-width terminal on small screens
+- Text-only fallback for browsers without WebGL 2
 - Font scaling optimized for readability at all sizes
 
 ## Commands
@@ -70,7 +72,9 @@ pnpm run generate-content
 pnpm dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) to see the terminal.
+Open [the terminal](http://localhost:3000/#terminal) or [choose a portfolio view](http://localhost:3000).
+
+Use the physical keyboard or the modeled keys to enter a command or a menu number. Enter skips the Linux boot sequence. F1 opens help, F2 switches between desk and focus views, and Escape closes help or leaves focus. Drag the desk to change the camera angle and double-click to reset it. On phones, the keyboard control outside the CRT opens the device keyboard.
 
 ### Building for Production
 
@@ -145,9 +149,9 @@ export const myCommand: Command = {
 
 Then register it in `src/lib/terminal/commands/index.ts`.
 
-### Modifying the Computer Frame
+### Modifying the workstation
 
-Adjust the screen bounds and button positions in `src/components/terminal/ComputerBackground.tsx`.
+The Three.js scene lives under `src/components/terminal/scene/`. The screen is a live HTML terminal projected onto the glass using the camera matrix in `camera.ts`. The case and physical controls are modeled in `monitor.ts`. Pointer picking and render scheduling live in `workstation.ts`. The prints in `public/workstation/` are textures for individual objects on the wall.
 
 ### CRT Effects
 

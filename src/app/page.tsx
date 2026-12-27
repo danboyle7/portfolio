@@ -1,31 +1,44 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Terminal, PortfolioSplash } from "@/components/terminal";
 
-type PortfolioMode = "splash" | "terminal";
+function subscribeToLocation(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+}
 
 export default function Home() {
-  const [mode, setMode] = useState<PortfolioMode>("splash");
+  const terminal = useSyncExternalStore(
+    subscribeToLocation,
+    () => window.location.hash === "#terminal",
+    () => false,
+  );
   const router = useRouter();
 
-  // Update document title based on mode
   useEffect(() => {
-    document.title =
-      mode === "terminal"
-        ? "Daniel Boyle's Portfolio | Terminal"
-        : "Daniel Boyle's Portfolio";
-  }, [mode]);
+    document.title = terminal
+      ? "Daniel Boyle's Portfolio | Terminal"
+      : "Daniel Boyle's Portfolio";
+  }, [terminal]);
 
-  if (mode === "splash") {
+  if (!terminal) {
     return (
       <PortfolioSplash
-        onSelectTerminal={() => setMode("terminal")}
+        onSelectTerminal={() => {
+          window.location.hash = "terminal";
+        }}
         onSelectModern={() => router.push("/portfolio")}
       />
     );
   }
 
-  return <Terminal onBackToSplash={() => setMode("splash")} />;
+  return (
+    <Terminal
+      onBackToSplash={() => {
+        window.location.hash = "";
+      }}
+    />
+  );
 }

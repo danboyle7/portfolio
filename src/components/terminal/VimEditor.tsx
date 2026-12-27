@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { VimState, VimEditorProps } from "@/lib/terminal/vim/types";
 import {
   createInitialVimState,
@@ -35,31 +41,6 @@ import {
 // Default line height - will be measured dynamically
 const DEFAULT_LINE_HEIGHT = 24;
 
-// VIM splash screen content (centered horizontally)
-const VIM_SPLASH = [
-  "~",
-  "~",
-  "~",
-  "~",
-  "~                                     VIM - Vi IMproved",
-  "~",
-  "~                                        version 9.0",
-  "~                                  by Bram Moolenaar et al.",
-  "~",
-  "~                        Vim is open source and freely distributable",
-  "~",
-  "~                              type  :q<Enter>          to exit",
-  "~                              type  :help<Enter>       for help",
-  "~                              type  :w <file><Enter>   to save",
-  "~",
-  "~                         Help poor stranded strays in the Outback!",
-  "~                         type  :help iccf<Enter>     for information",
-  "~",
-  "~",
-  "~",
-  "~",
-];
-
 export function VimEditor({
   filePath,
   initialContent,
@@ -68,16 +49,12 @@ export function VimEditor({
   onSave,
   onExit,
 }: VimEditorProps) {
-  const [state, setState] = useState<VimState>(() => {
-    // If showing splash (no file), use splash content
-    if (showSplash && !filePath) {
-      const splashState = createInitialVimState("", "", false);
-      splashState.lines = VIM_SPLASH;
-      return splashState;
-    }
-    return createInitialVimState(filePath, initialContent, isReadOnly);
-  });
-
+  // The introduction is an overlay, never part of the editable buffer.
+  const [intro, setIntro] = useState(Boolean(showSplash && !filePath));
+  const [state, setState] = useState<VimState>(() =>
+    createInitialVimState(filePath, initialContent, isReadOnly),
+  );
+  const cursorRef = useRef<HTMLSpanElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const linesContainerRef = useRef<HTMLDivElement>(null);
@@ -86,27 +63,40 @@ export function VimEditor({
   // Track container height for dynamic line calculation
   const [visibleLineCount, setVisibleLineCount] = useState(20); // Default fallback
 
-  // Measure container and calculate visible lines
-  useEffect(() => {
-    const updateVisibleLines = () => {
-      if (linesContainerRef.current && measureLineRef.current) {
-        const containerHeight = linesContainerRef.current.clientHeight;
-        const lineHeight =
-          measureLineRef.current.offsetHeight || DEFAULT_LINE_HEIGHT;
-        // Calculate how many lines fit
-        const lines = Math.max(1, Math.floor(containerHeight / lineHeight));
-        setVisibleLineCount(lines);
-      }
+  // Measure the logical terminal rather than its transformed size in the scene.
+  useLayoutEffect(() => {
+    const area = linesContainerRef.current;
+    const probe = measureLineRef.current;
+    if (!area || !probe) return;
+    const measure = () => {
+      const lineHeight =
+        parseFloat(getComputedStyle(probe).lineHeight) || DEFAULT_LINE_HEIGHT;
+      setVisibleLineCount(
+        Math.max(1, Math.floor(area.clientHeight / lineHeight)),
+      );
     };
-
-    // Small delay to ensure DOM is ready
-    const timeoutId = setTimeout(updateVisibleLines, 0);
-    window.addEventListener("resize", updateVisibleLines);
-    return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener("resize", updateVisibleLines);
-    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(probe);
+    measure();
+    return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const area = linesContainerRef.current;
+    const cursor = cursorRef.current;
+    if (!area || !cursor) return;
+    // Scroll only the buffer. scrollIntoView would move the projected CRT.
+    const x = cursor.offsetLeft;
+    if (x < area.scrollLeft) area.scrollLeft = Math.max(0, x - 16);
+    if (x + 18 > area.scrollLeft + area.clientWidth)
+      area.scrollLeft = x + 18 - area.clientWidth;
+  }, [
+    state.cursorRow,
+    state.cursorCol,
+    state.showLineNumbers,
+    visibleLineCount,
+  ]);
 
   // Track pending 'g' key for gg command
   const [pendingG, setPendingG] = useState(false);
@@ -117,15 +107,12 @@ export function VimEditor({
   // Track number buffer for repeat counts
   const [numberBuffer, setNumberBuffer] = useState("");
 
-  // Focus input on mount and when clicking editor
-  useEffect(() => {
-    inputRef.current?.focus();
+  const focusEditor = useCallback(() => {
+    const input = inputRef.current;
+    if (input && !input.closest("[inert]"))
+      input.focus({ preventScroll: true });
   }, []);
-
-  // Keep input focused
-  const handleEditorClick = useCallback(() => {
-    inputRef.current?.focus();
-  }, []);
+  useEffect(focusEditor, [focusEditor]);
 
   // Apply a command result to state
   const applyResult = useCallback(
@@ -139,23 +126,7 @@ export function VimEditor({
       }
 
       if (result.state) {
-        setState((prev) => {
-          // When entering insert mode while showing splash screen, clear the content
-          if (
-            showSplash &&
-            result.state?.mode === "insert" &&
-            prev.lines === VIM_SPLASH
-          ) {
-            return {
-              ...prev,
-              ...result.state,
-              lines: [""],
-              cursorRow: 0,
-              cursorCol: 0,
-            };
-          }
-          return { ...prev, ...result.state };
-        });
+        setState((prev) => ({ ...prev, ...result.state }));
       }
 
       if (result.statusMessage !== undefined) {
@@ -168,20 +139,13 @@ export function VimEditor({
 
       if (result.save) {
         setState((prev) => {
-          // Clear splash screen content when saving
-          let lines = prev.lines;
-          if (showSplash && lines === VIM_SPLASH) {
-            lines = [""];
-          }
-
-          const content = getContent({ ...prev, lines });
+          const content = getContent(prev);
           const targetPath = result.saveAs ?? prev.filePath;
           const saveResult = onSave(content, result.saveAs);
 
           if (saveResult === true) {
             return {
               ...prev,
-              lines,
               filePath: targetPath,
               isDirty: false,
               statusMessage: `"${targetPath}" written`,
@@ -209,7 +173,7 @@ export function VimEditor({
         }
       }
     },
-    [onSave, onExit, showSplash],
+    [onSave, onExit],
   );
 
   // Get repeat count from number buffer
@@ -345,6 +309,8 @@ export function VimEditor({
   const handleInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const value = e.target.value;
+      e.target.value = "";
+      if (e.currentTarget.closest("[inert]")) return;
       if (state.mode === "insert" && value) {
         setState((prev) => {
           const line = prev.lines[prev.cursorRow] ?? "";
@@ -360,8 +326,6 @@ export function VimEditor({
           };
         });
       }
-      // Clear input for next character
-      e.target.value = "";
     },
     [state.mode],
   );
@@ -585,6 +549,21 @@ export function VimEditor({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       const key = e.key;
+      if (
+        e.currentTarget.closest("[inert]") ||
+        key === "F1" ||
+        key === "F2" ||
+        (e.ctrlKey && key.toLowerCase() === "h")
+      )
+        return;
+
+      if (
+        key !== "Shift" &&
+        key !== "Alt" &&
+        key !== "Control" &&
+        key !== "Meta"
+      )
+        setIntro(false);
 
       // Always allow Escape
       if (key === "Escape") {
@@ -658,8 +637,8 @@ export function VimEditor({
   return (
     <div
       ref={editorRef}
-      className="flex h-full w-full flex-col bg-black font-mono text-green-500"
-      onClick={handleEditorClick}
+      className="terminal-text flex h-full w-full flex-col bg-black px-[2%] py-2 text-green-400"
+      onClick={focusEditor}
     >
       {/* Editor area - uses flex to push status line to bottom */}
       <div className="relative flex flex-1 flex-col overflow-hidden">
@@ -667,7 +646,8 @@ export function VimEditor({
         <input
           ref={inputRef}
           type="text"
-          className="absolute h-0 w-0 opacity-0"
+          aria-label="Vim editor"
+          className="terminal-input absolute h-px w-px opacity-0"
           onKeyDown={handleKeyDown}
           onChange={handleInput}
           autoCapitalize="off"
@@ -677,11 +657,40 @@ export function VimEditor({
         />
 
         {/* Lines - flex-1 to take remaining space, pushing status to bottom */}
-        <div ref={linesContainerRef} className="flex-1 overflow-hidden px-1">
+        <div
+          ref={linesContainerRef}
+          className="relative min-h-0 flex-1 overflow-hidden px-1"
+          style={{ lineHeight: 1.06 }}
+        >
+          {intro && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center select-none">
+              <div
+                className="leading-tight"
+                style={{ fontSize: "clamp(15px, 3.15cqw, 22px)" }}
+              >
+                <div className="mb-[1em] text-center text-green-300">
+                  VIM - Vi IMproved
+                </div>
+                <div className="text-center">version 9.0</div>
+                <div className="text-center">by Bram Moolenaar et al.</div>
+                <div className="my-[1em] text-center text-green-500">
+                  Vim is open source and freely distributable
+                </div>
+                <div className="mx-auto w-fit whitespace-pre">
+                  {[
+                    "type  i                 to insert",
+                    "type  :w <file><Enter>  to save",
+                    "type  :q<Enter>         to exit",
+                    "type  :help<Enter>      for help",
+                  ].join("\n")}
+                </div>
+              </div>
+            </div>
+          )}
           {/* Hidden div to measure line height */}
           <div
             ref={measureLineRef}
-            className="invisible absolute flex leading-normal whitespace-pre"
+            className="invisible absolute flex whitespace-pre"
             aria-hidden="true"
           >
             X
@@ -694,12 +703,12 @@ export function VimEditor({
             return (
               <div
                 key={actualRow}
-                className={`flex leading-normal whitespace-pre ${isCursorLine ? "bg-green-900/20" : ""}`}
+                className={`flex whitespace-pre ${isCursorLine ? "bg-green-900/20" : ""}`}
               >
                 {/* Line number */}
                 {state.showLineNumbers && (
                   <span
-                    className="mr-2 text-right text-green-700 select-none"
+                    className="mr-2 shrink-0 text-right text-green-600 select-none"
                     style={{ width: `${lineNumberWidth}ch` }}
                   >
                     {actualRow + 1}
@@ -712,10 +721,13 @@ export function VimEditor({
                     <>
                       {line.slice(0, state.cursorCol)}
                       <span
+                        ref={cursorRef}
                         className={`${
                           state.mode === "insert"
-                            ? "border-l-2 border-green-500"
-                            : "bg-green-500 text-black"
+                            ? "border-l-2 border-green-400"
+                            : state.mode === "normal"
+                              ? "bg-green-400 text-black"
+                              : ""
                         }`}
                       >
                         {state.mode === "insert"
@@ -739,10 +751,7 @@ export function VimEditor({
             Array.from({
               length: editableLines - visibleLines.length,
             }).map((_, idx) => (
-              <div
-                key={`empty-${idx}`}
-                className="leading-normal text-green-700"
-              >
+              <div key={`empty-${idx}`} className="text-green-600">
                 {state.showLineNumbers && (
                   <span
                     style={{ width: `${lineNumberWidth}ch` }}
@@ -754,19 +763,26 @@ export function VimEditor({
             ))}
         </div>
 
-        {/* Status/command line - fixed at bottom of editor area */}
-        <div className="flex justify-between px-2 leading-normal whitespace-pre">
+        <div className="flex shrink-0 items-center justify-between gap-2 whitespace-pre">
           <span
             className={
-              state.statusType === "error" ? "text-red-500" : "text-green-500"
+              state.statusType === "error"
+                ? "min-w-0 truncate bg-green-400 text-black"
+                : "min-w-0 truncate"
             }
           >
             {getModeDisplay() || state.statusMessage}
+            {(state.mode === "command" || state.mode === "search") && (
+              <span className="bg-green-400"> </span>
+            )}
           </span>
-          <span className="text-green-600">
+          <span className="ml-auto shrink-0 text-green-500">
             {state.cursorRow + 1},{state.cursorCol + 1}
             {"    "}
             {cursorPercent}%
+          </span>
+          <span className="shrink-0 text-green-500">
+            {state.mode === "normal" ? ":q to quit" : "Esc for normal mode"}
           </span>
         </div>
       </div>

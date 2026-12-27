@@ -241,18 +241,10 @@ function renderDetailedProject(project: Project): CommandResult {
   if (project.repo || project.live) {
     lines.push('<span class="term-dim">─── Links ───</span>');
     if (project.repo) {
-      const repoIcon =
-        project.repo_source === "gitlab"
-          ? "🦊"
-          : project.repo_source === "bitbucket"
-            ? "🪣"
-            : "🐙";
-      lines.push(
-        `  ${repoIcon} <span class="term-cyan">${project.repo}</span>`,
-      );
+      lines.push(`  [repo] <span class="term-cyan">${project.repo}</span>`);
     }
     if (project.live) {
-      lines.push(`  🌐 <span class="term-green">${project.live}</span>`);
+      lines.push(`  [live] <span class="term-green">${project.live}</span>`);
     }
     lines.push("");
   } else {

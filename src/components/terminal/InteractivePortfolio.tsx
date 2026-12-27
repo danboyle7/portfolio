@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { AppHeader } from "./TerminalHeader";
+
+import React, { useState, useEffect, useRef } from "react";
 import { getContentData } from "@/lib/terminal/file-system";
 
 type PortfolioSection =
@@ -102,7 +104,7 @@ export function InteractivePortfolio({
     }
   }, [selectedIndex]);
 
-  const getItems = useCallback((): unknown[] => {
+  const getItems = (): unknown[] => {
     if (!data) return [];
     if (Array.isArray(data)) return data;
 
@@ -120,50 +122,66 @@ export function InteractivePortfolio({
       default:
         return [];
     }
-  }, [data, section]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const items = getItems();
-
-      switch (e.key) {
-        case "ArrowUp":
-        case "w":
-        case "W":
-          e.preventDefault();
-          setSelectedIndex((prev) => Math.max(0, prev - 1));
-          break;
-        case "ArrowDown":
-        case "s":
-        case "S":
-          e.preventDefault();
-          setSelectedIndex((prev) => Math.min(items.length - 1, prev + 1));
-          break;
-        case "q":
-          e.preventDefault();
-          onExit();
-          break;
-        case "Backspace":
-        case "b":
-          if (onBack) {
-            e.preventDefault();
-            onBack();
-          }
-          break;
-        case "r":
-        case "R":
-          e.preventDefault();
-          setReversed((prev) => !prev);
-          setSelectedIndex(0);
-          break;
-      }
-    },
-    [getItems, onExit, onBack],
-  );
+  };
 
   const rawItems = getItems();
   const items = reversed ? [...rawItems].reverse() : rawItems;
   const selectedItem = items[selectedIndex];
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    switch (e.key) {
+      case "ArrowUp":
+      case "w":
+      case "W":
+        e.preventDefault();
+        setSelectedIndex((prev) => Math.max(0, prev - 1));
+        break;
+      case "ArrowDown":
+      case "s":
+      case "S":
+        e.preventDefault();
+        setSelectedIndex((prev) => Math.min(items.length - 1, prev + 1));
+        break;
+      case "Escape":
+      case "q":
+        e.preventDefault();
+        onExit();
+        break;
+      case "Backspace":
+      case "b":
+        if (onBack) {
+          e.preventDefault();
+          onBack();
+        }
+        break;
+      case "r":
+      case "R":
+        e.preventDefault();
+        setReversed((prev) => !prev);
+        setSelectedIndex(0);
+        break;
+      case "l":
+      case "L":
+      case "g":
+      case "G": {
+        const selectedProject = selectedItem as Project | undefined;
+        if (section !== "projects" || !selectedProject) break;
+        const target =
+          e.key.toLowerCase() === "l"
+            ? (selectedProject.url ?? selectedProject.live)
+            : (selectedProject.repo ?? selectedProject.github);
+        if (target) {
+          e.preventDefault();
+          window.open(
+            target.startsWith("http") ? target : `https://${target}`,
+            "_blank",
+            "noopener,noreferrer",
+          );
+        }
+        break;
+      }
+    }
+  };
 
   const getSectionTitle = () => {
     switch (section) {
@@ -199,7 +217,7 @@ export function InteractivePortfolio({
 
   if (!data) {
     return (
-      <div className="terminal-text flex h-full items-center justify-center font-mono text-gray-500">
+      <div className="terminal-text flex h-full items-center justify-center font-mono text-green-700">
         Loading...
       </div>
     );
@@ -212,41 +230,15 @@ export function InteractivePortfolio({
       onKeyDown={handleKeyDown}
       className="terminal-text flex h-full flex-col bg-black font-mono outline-none"
     >
-      {/* TUI Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-green-800 px-2 py-1">
-        <div className="flex items-center gap-2">
-          <span className="text-green-500">┌─</span>
-          <span className="font-bold text-green-400">{getSectionTitle()}</span>
-          <span className="text-green-500">─┐</span>
-          <span className="text-xs text-gray-600">({items.length} items)</span>
-          <button
-            onClick={() => {
-              setReversed((r) => !r);
-              setSelectedIndex(0);
-            }}
-            className={`cursor-pointer text-xs transition-colors ${reversed ? "text-green-400" : "text-gray-600 hover:text-green-400"}`}
-            title="Reverse order"
-          >
-            [r] {reversed ? "↑" : "↓"}
-          </button>
-        </div>
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="cursor-pointer text-gray-500 hover:text-green-400"
-            >
-              [b] back
-            </button>
-          )}
-          <button
-            onClick={onExit}
-            className="cursor-pointer text-gray-500 hover:text-green-400"
-          >
-            [q] exit
-          </button>
-        </div>
-      </div>
+      <AppHeader
+        title={getSectionTitle() + " (" + items.length + ")"}
+        onBack={onBack}
+        onExit={onExit}
+      >
+        <span className="text-green-700">
+          [R] reverse:{reversed ? "↑" : "↓"}
+        </span>
+      </AppHeader>
 
       {/* Main TUI content */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
@@ -259,15 +251,15 @@ export function InteractivePortfolio({
               return (
                 <div
                   key={index}
-                  onClick={() => setSelectedIndex(index)}
-                  className={`flex cursor-pointer items-center gap-2 px-2 py-1 whitespace-nowrap transition-colors ${
+                  aria-current={isSelected ? "true" : undefined}
+                  className={`flex items-center gap-2 px-2 py-1 whitespace-nowrap ${
                     isSelected
-                      ? "bg-green-900/50 text-green-300"
-                      : "text-gray-500 hover:bg-green-900/20 hover:text-green-400"
-                  } `}
+                      ? "bg-green-950/45 text-green-300"
+                      : "text-green-700"
+                  }`}
                 >
                   <span
-                    className={isSelected ? "text-green-400" : "text-gray-700"}
+                    className={isSelected ? "text-green-400" : "text-green-900"}
                   >
                     {isSelected ? "▸" : "│"}
                   </span>
@@ -279,7 +271,10 @@ export function InteractivePortfolio({
         </div>
 
         {/* Right: Detail view */}
-        <div ref={detailRef} className="flex-1 overflow-auto p-3 md:p-4">
+        <div
+          ref={detailRef}
+          className="min-w-0 flex-1 overflow-auto p-2 md:p-3"
+        >
           {selectedItem !== undefined && selectedItem !== null && (
             <DetailView section={section} item={selectedItem} />
           )}
@@ -287,7 +282,7 @@ export function InteractivePortfolio({
       </div>
 
       {/* TUI Footer */}
-      <div className="flex shrink-0 flex-wrap gap-x-3 border-t border-green-800 px-2 py-1 text-gray-600">
+      <div className="flex shrink-0 flex-wrap gap-x-3 border-t border-green-800 px-2 py-1 text-green-600">
         <span>
           <span className="text-green-700">[↑↓]</span> nav
         </span>
@@ -296,6 +291,7 @@ export function InteractivePortfolio({
             <span className="text-green-700">[b]</span> back
           </span>
         )}
+        {section === "projects" && <span>[l] live · [g] source</span>}
         <span>
           <span className="text-green-700">[q]</span> exit
         </span>
@@ -331,7 +327,7 @@ function SkillsView({ skill }: { skill: SkillCategory }) {
   const skills = skill.skills || [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <div className="border-b border-green-900 pb-1 text-green-400">
         ── {skill.name} ──
       </div>
@@ -339,11 +335,13 @@ function SkillsView({ skill }: { skill: SkillCategory }) {
       <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
         {skills.map((s, i) => (
           <div key={i} className="flex items-center justify-between gap-2">
-            <span className="truncate text-gray-300">
+            <span className="truncate text-green-500">
               <span className="text-green-700">›</span> {s.name}
             </span>
             {s.years && (
-              <span className="shrink-0 text-xs text-gray-600">{s.years}y</span>
+              <span className="shrink-0 text-xs text-green-600">
+                {s.years}y
+              </span>
             )}
           </div>
         ))}
@@ -356,16 +354,16 @@ function ExperienceView({ exp }: { exp: Experience }) {
   const achievements = exp.highlights ?? exp.achievements ?? [];
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div>
         <div className="text-green-400">{exp.role ?? exp.position}</div>
-        <div className="text-cyan-500">{exp.company}</div>
-        <div className="text-xs text-gray-600">
+        <div className="text-green-500">{exp.company}</div>
+        <div className="text-xs text-green-600">
           {exp.period} {exp.location && `• ${exp.location}`}
         </div>
       </div>
 
-      <div className="border-l-2 border-green-900 pl-2 text-gray-400">
+      <div className="border-l-2 border-green-900 pl-2 text-green-600">
         {exp.description}
       </div>
 
@@ -376,7 +374,7 @@ function ExperienceView({ exp }: { exp: Experience }) {
           </div>
           <div className="space-y-1">
             {achievements.map((a, i) => (
-              <div key={i} className="flex gap-2 text-gray-400">
+              <div key={i} className="flex gap-2 text-green-600">
                 <span className="text-green-700">▹</span>
                 <span>{a}</span>
               </div>
@@ -392,7 +390,7 @@ function ExperienceView({ exp }: { exp: Experience }) {
             {exp.technologies.map((tech, i) => (
               <span
                 key={i}
-                className="border border-gray-800 px-1 text-xs text-gray-500"
+                className="border border-green-900 px-1 text-xs text-green-700"
               >
                 {tech}
               </span>
@@ -406,16 +404,16 @@ function ExperienceView({ exp }: { exp: Experience }) {
 
 function EducationView({ edu }: { edu: Education }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div>
         <div className="text-green-400">{edu.degree}</div>
-        {edu.field && <div className="text-cyan-500">{edu.field}</div>}
-        <div className="text-gray-400">{edu.institution}</div>
-        <div className="text-xs text-gray-600">{edu.period}</div>
+        {edu.field && <div className="text-green-500">{edu.field}</div>}
+        <div className="text-green-600">{edu.institution}</div>
+        <div className="text-xs text-green-600">{edu.period}</div>
       </div>
 
       {edu.gpa && (
-        <div className="text-gray-400">
+        <div className="text-green-600">
           GPA: <span className="text-green-400">{edu.gpa}</span>
         </div>
       )}
@@ -427,7 +425,7 @@ function EducationView({ edu }: { edu: Education }) {
           </div>
           <div className="space-y-1">
             {edu.achievements.map((a, i) => (
-              <div key={i} className="flex gap-2 text-gray-400">
+              <div key={i} className="flex gap-2 text-green-600">
                 <span className="text-green-700">▹</span>
                 <span>{a}</span>
               </div>
@@ -507,14 +505,14 @@ function ProjectView({ project }: { project: Project }) {
   // Status styling
   const statusStyles: Record<string, { color: string; icon: string }> = {
     production: { color: "text-green-500", icon: "●" },
-    beta: { color: "text-yellow-500", icon: "◐" },
-    development: { color: "text-cyan-500", icon: "○" },
-    archived: { color: "text-gray-600", icon: "◌" },
+    beta: { color: "text-green-400", icon: "◐" },
+    development: { color: "text-green-500", icon: "○" },
+    archived: { color: "text-green-600", icon: "◌" },
   };
   const statusStyle = project.status ? statusStyles[project.status] : null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div>
         <div className="flex items-center gap-2 text-green-400">
           {project.name}
@@ -525,42 +523,24 @@ function ProjectView({ project }: { project: Project }) {
           )}
         </div>
         {project.start_date && (
-          <div className="text-xs text-gray-600">
+          <div className="text-xs text-green-600">
             {formatDate(project.start_date)} –{" "}
             {project.end_date ? formatDate(project.end_date) : "Present"}
-            <span className="ml-2 text-cyan-600">
+            <span className="ml-2 text-green-700">
               ({calculateDuration(project.start_date, project.end_date)})
             </span>
           </div>
         )}
       </div>
 
-      <div className="border-l-2 border-green-900 pl-2 whitespace-pre-line text-gray-400">
+      <div className="border-l-2 border-green-900 pl-2 whitespace-pre-line text-green-600">
         {normalizeDescription(project.description)}
       </div>
 
       {(liveUrl ?? repoUrl) && (
-        <div className="flex gap-3">
-          {liveUrl && (
-            <a
-              href={liveUrl.startsWith("http") ? liveUrl : `https://${liveUrl}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-green-500 underline hover:text-green-400"
-            >
-              [view live ↗]
-            </a>
-          )}
-          {repoUrl && (
-            <a
-              href={repoUrl.startsWith("http") ? repoUrl : `https://${repoUrl}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gray-500 underline hover:text-gray-400"
-            >
-              [source ↗]
-            </a>
-          )}
+        <div className="flex gap-3 text-green-700">
+          {liveUrl && <span>[l] live ↗</span>}
+          {repoUrl && <span>[g] source ↗</span>}
         </div>
       )}
 
@@ -571,7 +551,7 @@ function ProjectView({ project }: { project: Project }) {
           </div>
           <div className="space-y-1">
             {project.highlights.map((h, i) => (
-              <div key={i} className="flex gap-2 text-gray-400">
+              <div key={i} className="flex gap-2 text-green-600">
                 <span className="text-green-700">▹</span>
                 <span>{h}</span>
               </div>
@@ -603,18 +583,18 @@ function ProjectView({ project }: { project: Project }) {
 
 function HobbiesView({ hobby }: { hobby: Hobby }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div>
         <div className="flex items-center gap-2 text-green-400">
           {hobby.icon && <span>{hobby.icon}</span>}
           {hobby.name}
         </div>
         {hobby.level && (
-          <div className="mt-1 text-xs text-gray-600">{hobby.level}</div>
+          <div className="mt-1 text-xs text-green-600">{hobby.level}</div>
         )}
       </div>
 
-      <div className="border-l-2 border-green-900 pl-2 text-gray-400">
+      <div className="border-l-2 border-green-900 pl-2 text-green-600">
         {hobby.description}
       </div>
     </div>

@@ -1,26 +1,15 @@
 "use client";
 
-import React, { useEffect } from "react";
+import styles from "./Phosphor.module.css";
 import type { TerminalLine } from "@/lib/terminal/types";
 
 interface TerminalOutputProps {
   lines: TerminalLine[];
-  onScrollToBottom?: () => void;
 }
 
-export function TerminalOutput({
-  lines,
-  onScrollToBottom,
-}: TerminalOutputProps) {
-  // Removed auto-scroll - it causes issues with CSS-transformed containers
-  // Scrolling is now handled by the parent Terminal component
-
-  useEffect(() => {
-    onScrollToBottom?.();
-  }, [lines, onScrollToBottom]);
-
+export function TerminalOutput({ lines }: TerminalOutputProps) {
   return (
-    <div className="space-y-0.5">
+    <div className={styles.output}>
       {lines.map((line) => (
         <TerminalLineComponent key={line.id} line={line} />
       ))}
@@ -29,40 +18,20 @@ export function TerminalOutput({
 }
 
 function TerminalLineComponent({ line }: { line: TerminalLine }) {
-  const getLineClass = () => {
-    switch (line.type) {
-      case "input":
-        return "text-green-300";
-      case "output":
-        return "text-green-500";
-      case "error":
-        return "text-red-400";
-      case "warning":
-        return "text-yellow-400";
-      case "success":
-        return "text-green-400";
-      case "system":
-        return "text-green-600";
-      case "ascii":
-        return "text-green-500 whitespace-pre";
-      default:
-        return "text-green-500";
-    }
-  };
-
-  if (line.isHtml) {
-    return (
-      <div
-        className={`${getLineClass()} ${line.className ?? ""} leading-relaxed whitespace-pre-wrap`}
-        dangerouslySetInnerHTML={{ __html: line.content }}
-      />
-    );
-  }
-
-  return (
+  // Old commands emit fixed-width ASCII frames as normal text or ANSI
+  // spans. Keep the sides and dividers on the same grid on narrow screens.
+  const frame = /^[+|].*[+|]$/.test(line.content);
+  const className = [frame && styles.frame, line.className]
+    .filter(Boolean)
+    .join(" ");
+  return line.isHtml ? (
     <div
-      className={`${getLineClass()} ${line.className ?? ""} leading-relaxed whitespace-pre-wrap`}
-    >
+      className={className}
+      data-kind={line.type}
+      dangerouslySetInnerHTML={{ __html: line.content }}
+    />
+  ) : (
+    <div className={className} data-kind={line.type}>
       {line.content}
     </div>
   );
@@ -92,7 +61,7 @@ export function CommandLine({
         {user}@{hostname}
       </span>
       <span className="text-green-600">:</span>
-      <span className="font-bold text-blue-400">{displayPath}</span>
+      <span className="font-bold text-green-300">{displayPath}</span>
       <span className="text-green-600">$ </span>
       <span className="text-green-300">{command}</span>
     </div>

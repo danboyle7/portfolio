@@ -18,16 +18,14 @@ import { SnakeGame } from "./SnakeGame";
 import { InteractiveEcho } from "./InteractiveEcho";
 import { InteractivePortfolio } from "./InteractivePortfolio";
 import { PortfolioHub } from "./PortfolioHub";
-import { WelcomeMessage } from "./WelcomeMessage";
+import { SHORTCUTS, WelcomeMessage } from "./WelcomeMessage";
 import { ComputerBackground } from "./ComputerBackground";
 import { ContactApp } from "./ContactApp";
 import { SkillsSection } from "./SkillsSection";
 import { EducationSection } from "./EducationSection";
 import { HobbiesSection } from "./HobbiesSection";
-import { TerminalMenu } from "./TerminalMenu";
 import { SteamLocomotive } from "./SteamLocomotive";
 import { VimEditor } from "./VimEditor";
-import { useZoom } from "./ZoomContext";
 import { VERSION } from "@/lib/version";
 import type { InteractiveMode, VimModeData } from "@/lib/terminal/types";
 import {
@@ -59,7 +57,6 @@ interface HistoryEntry {
 const hasBootedRef = { current: false };
 
 export function Terminal({ onBackToSplash }: TerminalProps) {
-  const { zoomScale } = useZoom();
   const [isBooting, setIsBooting] = useState(() => !hasBootedRef.current);
   const [showMenu, setShowMenu] = useState(false);
   const [state, setState] = useState<TerminalState>({
@@ -92,14 +89,6 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     $: "1337", // Fake PID
   });
   const terminalRef = useRef<HTMLDivElement>(null);
-  const inputLineRef = useRef<HTMLDivElement>(null);
-  const scrollAnchorRef = useRef<HTMLDivElement>(null);
-  const zoomScaleRef = useRef(zoomScale);
-
-  // Keep ref in sync with context value
-  useEffect(() => {
-    zoomScaleRef.current = zoomScale;
-  }, [zoomScale]);
 
   const handleBootComplete = useCallback(() => {
     hasBootedRef.current = true;
@@ -116,7 +105,12 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
 
   const handleCommand = useCallback(
     async (command: string) => {
-      const trimmedCommand = command.trim();
+      const typed = command.trim();
+      const shortcut =
+        showWelcome && /^[1-5]$/.test(typed)
+          ? SHORTCUTS[Number(typed) - 1]
+          : undefined;
+      const trimmedCommand = shortcut?.[0] ?? typed;
 
       // Handle Ctrl+C - show whatever was typed + ^C and create new prompt
       if (trimmedCommand.endsWith("^C")) {
@@ -420,6 +414,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       state.commandHistory,
       fileSystem,
       env,
+      showWelcome,
       crtEnabled,
       onBackToSplash,
     ],
@@ -485,17 +480,10 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
 
   // Scroll to bottom when history changes (new commands or animated output)
   useEffect(() => {
-    // Skip ALL scrolling when zoomed - prevents transform container shift
-    const currentZoomScale = zoomScaleRef.current;
-    if (currentZoomScale > 1) {
-      return;
-    }
-
     // Use setTimeout to ensure DOM has fully updated after React render
     const timer = setTimeout(() => {
-      if (!scrollAnchorRef.current || !terminalRef.current) return;
+      if (!terminalRef.current) return;
 
-      const anchor = scrollAnchorRef.current;
       const container = terminalRef.current;
 
       // Check if container is scrollable at all
@@ -504,298 +492,214 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         return;
       }
 
-      const anchorRect = anchor.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-
-      if (anchorRect.bottom > containerRect.bottom) {
-        const scrollNeeded = anchorRect.bottom - containerRect.bottom + 8;
-        container.scrollTop += scrollNeeded;
-      }
+      // The screen is projected and transformed by the 3D scene, so viewport
+      // rectangles are not reliable for scrolling. The logical terminal
+      // viewport is stable and should always reveal the newest prompt.
+      container.scrollTop = container.scrollHeight;
     }, 16);
 
     return () => clearTimeout(timer);
-  }, [history.length, totalOutputLines]);
+  }, [history.length, totalOutputLines, interactiveMode]);
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Open menu with 'h' key when not in interactive mode and not typing
-      if ((e.key === "h" || e.key === "H") && e.ctrlKey) {
-        e.preventDefault();
-        setShowMenu((prev) => !prev);
-      }
-    };
+  const terminalSurface = isBooting ? (
+    <div className="relative h-full w-full overflow-hidden bg-black">
+      {crtEnabled && <CRTEffect />}
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  if (isBooting) {
-    return (
-      <>
-        <ComputerBackground>
-          <div className="relative h-full w-full overflow-hidden">
-            {crtEnabled && <CRTEffect />}
-            {crtEnabled && <MatrixRain opacity={0.03} />}
-            <BootSequence onComplete={handleBootComplete} />
-          </div>
-        </ComputerBackground>
-
-        {/* Back button - OUTSIDE computer, visible during boot */}
-        <button
-          onClick={() => onBackToSplash?.()}
-          className="fixed top-4 left-4 z-200 hidden cursor-pointer border-2 border-green-700 bg-black/90 px-4 py-2 font-mono text-sm text-green-500 shadow-lg shadow-green-900/30 transition-all hover:border-green-500 hover:bg-black hover:text-green-400 hover:shadow-green-500/20 sm:block"
-          title="Back to Main Menu"
-        >
-          ← Back
-        </button>
-
-        {/* Help button - OUTSIDE computer, visible during boot */}
-        <button
-          onClick={() => setShowMenu((prev) => !prev)}
-          className="fixed top-4 right-4 z-200 hidden cursor-pointer border-2 border-green-700 bg-black/90 px-4 py-2 font-mono text-sm text-green-500 shadow-lg shadow-green-900/30 transition-all hover:border-green-500 hover:bg-black hover:text-green-400 hover:shadow-green-500/20 sm:block"
-          title="Help Menu (Ctrl+H)"
-        >
-          Help
-        </button>
-
-        {/* Help Menu overlay during boot */}
-        {showMenu && (
-          <TerminalMenu
-            onClose={() => setShowMenu(false)}
-            onBackToSplash={() => {
-              setShowMenu(false);
-              onBackToSplash?.();
-            }}
-          />
-        )}
-      </>
-    );
-  }
-
-  return (
+      <BootSequence onComplete={handleBootComplete} />
+    </div>
+  ) : (
     <>
-      <ComputerBackground>
-        {/* Main terminal container - flex column to allow scrollable content */}
-        <div className="terminal-text relative flex h-full w-full flex-col bg-black font-mono text-green-500">
-          {/* CRT effects layer - absolute positioned, doesn't affect layout */}
-          {crtEnabled && <CRTEffect />}
-          {crtEnabled && <GlitchEffect active={glitchActive} />}
-          {crtEnabled && (
-            <MatrixRain
-              opacity={matrixIntense ? 0.15 : 0.03}
-              speed={matrixIntense ? 2 : 1}
-            />
+      {/* Main terminal container - flex column to allow scrollable content */}
+      <div className="terminal-text relative flex h-full w-full flex-col bg-black font-mono">
+        {/* CRT effects layer - absolute positioned, doesn't affect layout */}
+        {crtEnabled && <CRTEffect />}
+        {crtEnabled && <GlitchEffect active={glitchActive} />}
+        {crtEnabled && matrixIntense && <MatrixRain opacity={0.45} speed={2} />}
+
+        {!interactiveMode && <TerminalHeader currentPath={state.currentPath} />}
+
+        <main
+          ref={terminalRef}
+          className="terminal-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-2 sm:px-5"
+        >
+          {!interactiveMode && (
+            <>
+              {showWelcome && <WelcomeMessage />}
+
+              {/* Command history */}
+              {history.map((entry) => (
+                <div key={entry.id} className="mb-2">
+                  <CommandLine
+                    command={entry.command}
+                    path={entry.path}
+                    user={USER}
+                    hostname={HOSTNAME}
+                  />
+                  {entry.output.length > 0 && (
+                    <TerminalOutput lines={entry.output} />
+                  )}
+                </div>
+              ))}
+
+              <TerminalInput
+                currentPath={state.currentPath}
+                hostname={HOSTNAME}
+                user={USER}
+                onSubmit={handleCommand}
+                commandHistory={state.commandHistory}
+                fileSystem={fileSystem}
+                disabled={!state.inputEnabled || showMenu}
+              />
+            </>
           )}
-
-          <TerminalHeader />
-
-          <main
-            ref={terminalRef}
-            className="terminal-scrollbar relative flex-1 overflow-y-auto px-2 py-1 md:px-4 md:py-2"
-          >
-            {/* Initial welcome message - responsive (hidden after clear) */}
-            {showWelcome && <WelcomeMessage />}
-
-            {/* Command history */}
-            {history.map((entry) => (
-              <div key={entry.id} className="mb-2">
-                <CommandLine
-                  command={entry.command}
-                  path={entry.path}
-                  user={USER}
-                  hostname={HOSTNAME}
-                />
-                {entry.output.length > 0 && (
-                  <TerminalOutput lines={entry.output} />
-                )}
-              </div>
-            ))}
-
-            {/* Interactive mode components */}
-            {interactiveMode?.type === "blog" && (
-              <div className="mt-4 mb-4">
-                <InteractiveBlog
-                  onExit={handleExitInteractive}
-                  onSelectPost={handleBlogSelect}
-                />
-              </div>
-            )}
-
-            {interactiveMode?.type === "snake" && (
-              <div className="fixed inset-0 z-50 bg-black">
-                <SnakeGame
-                  onExit={handleExitInteractive}
-                  onGameOver={handleSnakeGameOver}
-                />
-              </div>
-            )}
-
-            {interactiveMode?.type === "echo" && (
-              <div className="mt-4 mb-4">
-                <InteractiveEcho onExit={handleExitInteractive} />
-              </div>
-            )}
-
-            {interactiveMode?.type === "hub" && (
-              <div className="fixed inset-0 z-50 bg-black">
-                <PortfolioHub
-                  onSelect={(section) =>
-                    setInteractiveMode({ type: "portfolio", section })
-                  }
-                  onExit={handleExitInteractive}
-                />
-              </div>
-            )}
-
-            {/* Section-specific portfolio views */}
-            {interactiveMode?.type === "portfolio" &&
-              interactiveMode.section === "experience" && (
-                <div className="fixed inset-0 z-50 bg-black">
-                  <InteractivePortfolio
-                    section="experience"
-                    onExit={handleExitInteractive}
-                    onBack={() => setInteractiveMode({ type: "hub" })}
-                  />
-                </div>
-              )}
-
-            {interactiveMode?.type === "portfolio" &&
-              interactiveMode.section === "skills" && (
-                <div className="fixed inset-0 z-50 bg-black">
-                  <SkillsSection
-                    onExit={handleExitInteractive}
-                    onBack={() => setInteractiveMode({ type: "hub" })}
-                  />
-                </div>
-              )}
-
-            {interactiveMode?.type === "portfolio" &&
-              interactiveMode.section === "education" && (
-                <div className="fixed inset-0 z-50 bg-black">
-                  <EducationSection
-                    onExit={handleExitInteractive}
-                    onBack={() => setInteractiveMode({ type: "hub" })}
-                  />
-                </div>
-              )}
-
-            {interactiveMode?.type === "portfolio" &&
-              interactiveMode.section === "projects" && (
-                <div className="fixed inset-0 z-50 bg-black">
-                  <InteractivePortfolio
-                    section="projects"
-                    onExit={handleExitInteractive}
-                    onBack={() => setInteractiveMode({ type: "hub" })}
-                  />
-                </div>
-              )}
-
-            {interactiveMode?.type === "portfolio" &&
-              interactiveMode.section === "hobbies" && (
-                <div className="fixed inset-0 z-50 bg-black">
-                  <HobbiesSection
-                    onExit={handleExitInteractive}
-                    onBack={() => setInteractiveMode({ type: "hub" })}
-                  />
-                </div>
-              )}
-
-            {interactiveMode?.type === "contact" && (
-              <ContactApp onClose={handleExitInteractive} />
-            )}
-
-            {interactiveMode?.type === "vim" && (
-              <div className="fixed inset-0 z-50 bg-black">
-                <VimEditor
-                  filePath={(interactiveMode.data as VimModeData).filePath}
-                  initialContent={
-                    (interactiveMode.data as VimModeData).initialContent
-                  }
-                  isReadOnly={(interactiveMode.data as VimModeData).isReadOnly}
-                  showSplash={(interactiveMode.data as VimModeData).showSplash}
-                  onSave={(content, newFilePath) => {
-                    const vimData = interactiveMode.data as VimModeData;
-                    // Use newFilePath if provided (for :w filename), otherwise use original path
-                    let targetPath = newFilePath ?? vimData.filePath;
-
-                    // If no path at all, need a filename
-                    if (!targetPath) {
-                      return "E32: No file name";
-                    }
-
-                    // Resolve relative paths
-                    if (!targetPath.startsWith("/")) {
-                      targetPath = `${state.currentPath}/${targetPath}`;
-                    }
-
-                    const result = writeFile(fileSystem, targetPath, content);
-                    return result;
-                  }}
-                  onExit={handleExitInteractive}
-                />
-              </div>
-            )}
-
-            {/* Input line - only show when not in interactive mode */}
-            {!interactiveMode && (
-              <div ref={inputLineRef}>
-                <TerminalInput
-                  currentPath={state.currentPath}
-                  hostname={HOSTNAME}
-                  user={USER}
-                  onSubmit={handleCommand}
-                  commandHistory={state.commandHistory}
-                  fileSystem={fileSystem}
-                  disabled={!state.inputEnabled}
-                />
-              </div>
-            )}
-
-            {/* Scroll anchor - this is what we scroll to, positioned just below input with small gap */}
-            <div ref={scrollAnchorRef} className="h-4" aria-hidden="true" />
-          </main>
-
-          {/* Steam Locomotive - absolute positioned to cover terminal, above CRT effects */}
-          {interactiveMode?.type === "sl" && (
-            <div
-              className="absolute inset-0 z-[200]"
-              style={{ backgroundColor: "#000" }}
-            >
-              <SteamLocomotive onComplete={handleExitInteractive} />
+          {/* Interactive mode components */}
+          {interactiveMode?.type === "blog" && (
+            <div className="absolute inset-0 z-10 bg-black">
+              <InteractiveBlog
+                onExit={handleExitInteractive}
+                onSelectPost={handleBlogSelect}
+              />
             </div>
           )}
-        </div>
-      </ComputerBackground>
 
-      {/* Back button - OUTSIDE computer, fixed to browser window, hidden on mobile */}
-      <button
-        onClick={() => onBackToSplash?.()}
-        className="fixed top-4 left-4 z-200 hidden cursor-pointer border-2 border-green-700 bg-black/90 px-4 py-2 font-mono text-sm text-green-500 shadow-lg shadow-green-900/30 transition-all hover:border-green-500 hover:bg-black hover:text-green-400 hover:shadow-green-500/20 sm:block"
-        title="Back to Main Menu"
-      >
-        ← Back
-      </button>
+          {interactiveMode?.type === "snake" && (
+            <div className="absolute inset-0 z-10 bg-black">
+              <SnakeGame
+                onExit={handleExitInteractive}
+                onGameOver={handleSnakeGameOver}
+              />
+            </div>
+          )}
 
-      {/* Menu button - OUTSIDE computer, fixed to browser window, hidden on mobile */}
-      <button
-        onClick={() => setShowMenu((prev) => !prev)}
-        className="fixed top-4 right-4 z-200 hidden cursor-pointer border-2 border-green-700 bg-black/90 px-4 py-2 font-mono text-sm text-green-500 shadow-lg shadow-green-900/30 transition-all hover:border-green-500 hover:bg-black hover:text-green-400 hover:shadow-green-500/20 sm:block"
-        title="Help Menu (Ctrl+H)"
-      >
-        Help
-      </button>
+          {interactiveMode?.type === "echo" && (
+            <div className="absolute inset-0 z-10 bg-black">
+              <InteractiveEcho onExit={handleExitInteractive} />
+            </div>
+          )}
 
-      {/* Help Menu overlay - OUTSIDE computer, covers entire browser window */}
-      {showMenu && (
-        <TerminalMenu
-          onClose={() => setShowMenu(false)}
-          onBackToSplash={() => {
-            setShowMenu(false);
-            onBackToSplash?.();
-          }}
-        />
-      )}
+          {interactiveMode?.type === "hub" && (
+            <div className="absolute inset-0 z-10 bg-black">
+              <PortfolioHub
+                onSelect={(section) =>
+                  setInteractiveMode({ type: "portfolio", section })
+                }
+                onExit={handleExitInteractive}
+              />
+            </div>
+          )}
+
+          {/* Section-specific portfolio views */}
+          {interactiveMode?.type === "portfolio" &&
+            interactiveMode.section === "experience" && (
+              <div className="absolute inset-0 z-10 bg-black">
+                <InteractivePortfolio
+                  section="experience"
+                  onExit={handleExitInteractive}
+                  onBack={() => setInteractiveMode({ type: "hub" })}
+                />
+              </div>
+            )}
+
+          {interactiveMode?.type === "portfolio" &&
+            interactiveMode.section === "skills" && (
+              <div className="absolute inset-0 z-10 bg-black">
+                <SkillsSection
+                  onExit={handleExitInteractive}
+                  onBack={() => setInteractiveMode({ type: "hub" })}
+                />
+              </div>
+            )}
+
+          {interactiveMode?.type === "portfolio" &&
+            interactiveMode.section === "education" && (
+              <div className="absolute inset-0 z-10 bg-black">
+                <EducationSection
+                  onExit={handleExitInteractive}
+                  onBack={() => setInteractiveMode({ type: "hub" })}
+                />
+              </div>
+            )}
+
+          {interactiveMode?.type === "portfolio" &&
+            interactiveMode.section === "projects" && (
+              <div className="absolute inset-0 z-10 bg-black">
+                <InteractivePortfolio
+                  section="projects"
+                  onExit={handleExitInteractive}
+                  onBack={() => setInteractiveMode({ type: "hub" })}
+                />
+              </div>
+            )}
+
+          {interactiveMode?.type === "portfolio" &&
+            interactiveMode.section === "hobbies" && (
+              <div className="absolute inset-0 z-10 bg-black">
+                <HobbiesSection
+                  onExit={handleExitInteractive}
+                  onBack={() => setInteractiveMode({ type: "hub" })}
+                />
+              </div>
+            )}
+
+          {interactiveMode?.type === "contact" && (
+            <ContactApp onClose={handleExitInteractive} />
+          )}
+
+          {interactiveMode?.type === "vim" && (
+            <div className="absolute inset-0 z-10 bg-black">
+              <VimEditor
+                filePath={(interactiveMode.data as VimModeData).filePath}
+                initialContent={
+                  (interactiveMode.data as VimModeData).initialContent
+                }
+                isReadOnly={(interactiveMode.data as VimModeData).isReadOnly}
+                showSplash={(interactiveMode.data as VimModeData).showSplash}
+                onSave={(content, newFilePath) => {
+                  const vimData = interactiveMode.data as VimModeData;
+                  // Use newFilePath if provided (for :w filename), otherwise use original path
+                  let targetPath = newFilePath ?? vimData.filePath;
+
+                  // If no path at all, need a filename
+                  if (!targetPath) {
+                    return "E32: No file name";
+                  }
+
+                  // Resolve relative paths
+                  if (!targetPath.startsWith("/")) {
+                    targetPath = `${state.currentPath}/${targetPath}`;
+                  }
+
+                  const result = writeFile(fileSystem, targetPath, content);
+                  return result;
+                }}
+                onExit={handleExitInteractive}
+              />
+            </div>
+          )}
+        </main>
+
+        {/* Steam Locomotive - absolute positioned to cover terminal, above CRT effects */}
+        {interactiveMode?.type === "sl" && (
+          <div
+            className="absolute inset-0 z-[200]"
+            style={{ backgroundColor: "#000" }}
+          >
+            <SteamLocomotive onComplete={handleExitInteractive} />
+          </div>
+        )}
+      </div>
     </>
+  );
+
+  return (
+    <ComputerBackground
+      onBack={onBackToSplash}
+      onHelp={() => setShowMenu((open) => !open)}
+      showHelp={showMenu}
+      onCommand={handleCommand}
+      busy={isBooting || !!interactiveMode || showMenu || !state.inputEnabled}
+    >
+      {terminalSurface}
+    </ComputerBackground>
   );
 }

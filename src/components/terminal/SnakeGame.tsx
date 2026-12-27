@@ -1,418 +1,239 @@
 "use client";
 
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-  useMemo,
-} from "react";
-
-interface Position {
-  x: number;
-  y: number;
-}
+import { useEffect, useReducer, useRef } from "react";
 
 interface SnakeGameProps {
   onExit: () => void;
   onGameOver: (score: number) => void;
 }
 
-const INITIAL_SPEED = 100;
-const CELL_CHAR_WIDTH = 2; // Each cell is 2 characters wide for better proportions
-const CHAR_WIDTH = 8.4; // Approximate width of monospace character in pixels
-const CHAR_HEIGHT = 16; // Approximate height of line in pixels
+const WIDTH = 32;
+const HEIGHT = 16;
+const START = (HEIGHT / 2) * WIDTH + WIDTH / 2;
+const TITLE = [
+  " ###  #   #  ###  #  #  ####",
+  "#     ##  # #   # # #   #   ",
+  " ###  # # # ##### ##    ### ",
+  "    # #  ## #   # # #   #   ",
+  "####  #   # #   # #  #  ####",
+].join("\n");
+
+const STEER = [
+  ["a", "ArrowLeft", -1],
+  ["w", "ArrowUp", -WIDTH],
+  ["s", "ArrowDown", WIDTH],
+  ["d", "ArrowRight", 1],
+] as const;
+
+type Round = {
+  phase: "ready" | "playing" | "paused" | "over" | "won";
+  snake: number[];
+  food: number;
+  heading: number;
+  next: number;
+  best: number;
+};
+
+const initial: Round = {
+  phase: "ready",
+  snake: [START],
+  food: START + 8,
+  heading: 1,
+  next: 1,
+  best: 0,
+};
+
+type Action =
+  | { type: "turn"; direction: number }
+  | { type: "toggle" }
+  | { type: "tick"; random: number };
+
+function advance(round: Round, action: Action): Round {
+  const { phase, snake, food, heading, next, best } = round;
+  if (action.type === "toggle") {
+    if (phase === "over" || phase === "won")
+      return { ...initial, best, phase: "playing" };
+    return { ...round, phase: phase === "playing" ? "paused" : "playing" };
+  }
+  if (action.type === "turn") {
+    if (phase !== "playing" && phase !== "ready") return round;
+    if (snake.length > 1 && action.direction === -heading) return round;
+    return { ...round, phase: "playing", next: action.direction };
+  }
+  if (phase !== "playing") return round;
+
+  const origin = snake[0]!;
+  const head = origin + next;
+  const wall =
+    head < 0 ||
+    head >= WIDTH * HEIGHT ||
+    (next === -1 && origin % WIDTH === 0) ||
+    (next === 1 && origin % WIDTH === WIDTH - 1);
+  // The old tail vacates its cell on this tick unless the snake is growing.
+  const body = head === food ? snake : snake.slice(0, -1);
+  if (wall || body.includes(head)) return { ...round, phase: "over" };
+
+  const moved = { ...round, heading: next, snake: [head, ...body] };
+  if (head !== food) return moved;
+  const occupied = new Set(moved.snake);
+  const open = Array.from({ length: WIDTH * HEIGHT }, (_, i) => i).filter(
+    (i) => !occupied.has(i),
+  );
+  return {
+    ...moved,
+    phase: open.length ? "playing" : "won",
+    food: open[Math.floor(action.random * open.length)] ?? -1,
+    best: Math.max(best, body.length * 10),
+  };
+}
+
+function cell(index: number) {
+  return {
+    left: ((index % WIDTH) / WIDTH) * 100 + "%",
+    top: (Math.floor(index / WIDTH) / HEIGHT) * 100 + "%",
+    width: 100 / WIDTH + "%",
+    height: 100 / HEIGHT + "%",
+  };
+}
 
 export function SnakeGame({ onExit, onGameOver }: SnakeGameProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 60, height: 20 });
+  const container = useRef<HTMLDivElement>(null);
+  const [round, dispatch] = useReducer(advance, initial);
+  const { phase, snake, food, best } = round;
+  const score = (snake.length - 1) * 10;
+  const ended = phase === "over" || phase === "won";
 
-  // Calculate grid size based on container
   useEffect(() => {
-    const updateDimensions = () => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        // Account for padding, borders, header, footer - generous padding to ensure boundaries visible
-        const availableWidth = rect.width - 80; // More padding for visible boundaries
-        const availableHeight = rect.height - 120; // header + footer + padding
+    if (ended) onGameOver(score);
+  }, [ended, score, onGameOver]);
 
-        // Clamp grid dimensions to reasonable ranges
-        const gridWidth = Math.min(
-          45,
-          Math.max(
-            15,
-            Math.floor(availableWidth / (CHAR_WIDTH * CELL_CHAR_WIDTH)),
-          ),
-        );
-        const gridHeight = Math.min(
-          20,
-          Math.max(6, Math.floor(availableHeight / CHAR_HEIGHT)),
-        );
-
-        setDimensions({ width: gridWidth, height: gridHeight });
+  useEffect(() => {
+    if (phase !== "playing") return;
+    const timer = setInterval(() => {
+      if (!document.hidden && !container.current?.closest("[inert]")) {
+        dispatch({ type: "tick", random: Math.random() });
       }
-    };
+    }, 100);
+    return () => clearInterval(timer);
+  }, [phase]);
 
-    updateDimensions();
-    window.addEventListener("resize", updateDimensions);
-    return () => window.removeEventListener("resize", updateDimensions);
-  }, []);
-
-  const GRID_WIDTH = dimensions.width;
-  const GRID_HEIGHT = dimensions.height;
-
-  const initialSnakePos = useMemo(
-    () => ({
-      x: Math.floor(GRID_WIDTH / 2),
-      y: Math.floor(GRID_HEIGHT / 2),
-    }),
-    [GRID_WIDTH, GRID_HEIGHT],
-  );
-
-  const initialFoodPos = useMemo(
-    () => ({
-      x: Math.floor(GRID_WIDTH * 0.75),
-      y: Math.floor(GRID_HEIGHT / 2),
-    }),
-    [GRID_WIDTH, GRID_HEIGHT],
-  );
-
-  const [snake, setSnake] = useState<Position[]>([initialSnakePos]);
-  const [food, setFood] = useState<Position>(initialFoodPos);
-  const [direction, setDirection] = useState<"UP" | "DOWN" | "LEFT" | "RIGHT">(
-    "RIGHT",
-  );
-  const [gameOver, setGameOver] = useState(false);
-  const [score, setScore] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const [highScore, setHighScore] = useState(0);
-  const [finalScore, setFinalScore] = useState(0);
-  const gameLoopRef = useRef<NodeJS.Timeout | null>(null);
-  const directionRef = useRef(direction);
-
-  // Reset game when dimensions change
   useEffect(() => {
-    // Use requestAnimationFrame to batch state updates and avoid React Compiler warning
-    const frame = requestAnimationFrame(() => {
-      setSnake([initialSnakePos]);
-      setFood(initialFoodPos);
-      setDirection("RIGHT");
-      setScore(0);
-      setFinalScore(0);
-      setGameOver(false);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [initialSnakePos, initialFoodPos]);
-
-  // Update direction ref when direction changes
-  useEffect(() => {
-    directionRef.current = direction;
-  }, [direction]);
-
-  // Call onGameOver when game ends (NOT during render)
-  useEffect(() => {
-    if (gameOver && finalScore > 0) {
-      const timer = setTimeout(() => {
-        onGameOver(finalScore);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [gameOver, finalScore, onGameOver]);
-
-  // Generate random food position
-  const generateFood = useCallback(
-    (currentSnake: Position[]): Position => {
-      let newFood: Position;
-      do {
-        newFood = {
-          x: Math.floor(Math.random() * GRID_WIDTH),
-          y: Math.floor(Math.random() * GRID_HEIGHT),
-        };
-      } while (
-        currentSnake.some((seg) => seg.x === newFood.x && seg.y === newFood.y)
-      );
-      return newFood;
-    },
-    [GRID_WIDTH, GRID_HEIGHT],
-  );
-
-  // Game loop
-  const gameLoop = useCallback(() => {
-    if (gameOver || isPaused) return;
-
-    setSnake((prevSnake) => {
-      const head = { ...prevSnake[0]! };
-      const currentDirection = directionRef.current;
-
-      switch (currentDirection) {
-        case "UP":
-          head.y -= 1;
-          break;
-        case "DOWN":
-          head.y += 1;
-          break;
-        case "LEFT":
-          head.x -= 1;
-          break;
-        case "RIGHT":
-          head.x += 1;
-          break;
-      }
-
-      // Check wall collision
+    function keydown(event: KeyboardEvent) {
       if (
-        head.x < 0 ||
-        head.x >= GRID_WIDTH ||
-        head.y < 0 ||
-        head.y >= GRID_HEIGHT
-      ) {
-        setFinalScore(score);
-        setGameOver(true);
-        return prevSnake;
-      }
-
-      // Check self collision
-      if (prevSnake.some((seg) => seg.x === head.x && seg.y === head.y)) {
-        setFinalScore(score);
-        setGameOver(true);
-        return prevSnake;
-      }
-
-      const newSnake = [head, ...prevSnake];
-
-      // Check food collision
-      if (head.x === food.x && head.y === food.y) {
-        setScore((s) => {
-          const newScore = s + 10;
-          if (newScore > highScore) setHighScore(newScore);
-          return newScore;
-        });
-        setFood(generateFood(newSnake));
-      } else {
-        newSnake.pop();
-      }
-
-      return newSnake;
-    });
-  }, [
-    gameOver,
-    isPaused,
-    food,
-    score,
-    highScore,
-    generateFood,
-    GRID_WIDTH,
-    GRID_HEIGHT,
-  ]);
-
-  // Start game loop
-  useEffect(() => {
-    if (!gameOver && !isPaused) {
-      gameLoopRef.current = setInterval(gameLoop, INITIAL_SPEED);
-    }
-    return () => {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-    };
-  }, [gameLoop, gameOver, isPaused]);
-
-  // Handle keyboard input
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (gameOver) {
-        if (e.key === "r" || e.key === "R") {
-          setSnake([initialSnakePos]);
-          setFood(initialFoodPos);
-          setDirection("RIGHT");
-          setScore(0);
-          setFinalScore(0);
-          setGameOver(false);
-        } else if (e.key === "q" || e.key === "Q" || e.key === "Escape") {
-          onExit();
-        }
+        event.defaultPrevented ||
+        event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        container.current?.closest("[inert]")
+      )
         return;
-      }
-
-      switch (e.key) {
-        case "ArrowUp":
-        case "w":
-        case "W":
-          e.preventDefault();
-          if (directionRef.current !== "DOWN") setDirection("UP");
-          break;
-        case "ArrowDown":
-        case "s":
-        case "S":
-          e.preventDefault();
-          if (directionRef.current !== "UP") setDirection("DOWN");
-          break;
-        case "ArrowLeft":
-        case "a":
-        case "A":
-          e.preventDefault();
-          if (directionRef.current !== "RIGHT") setDirection("LEFT");
-          break;
-        case "ArrowRight":
-        case "d":
-        case "D":
-          e.preventDefault();
-          if (directionRef.current !== "LEFT") setDirection("RIGHT");
-          break;
-        case "p":
-        case "P":
-          setIsPaused((p) => !p);
-          break;
-        case "q":
-        case "Q":
-        case "Escape":
-          e.preventDefault();
-          onExit();
-          break;
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameOver, onExit, initialSnakePos, initialFoodPos]);
-
-  // Render the grid
-  const renderGrid = () => {
-    const grid: string[][] = [];
-
-    for (let y = 0; y < GRID_HEIGHT; y++) {
-      grid[y] = [];
-      for (let x = 0; x < GRID_WIDTH; x++) {
-        grid[y]![x] = "  ";
-      }
-    }
-
-    snake.forEach((segment, index) => {
-      if (
-        segment.y >= 0 &&
-        segment.y < GRID_HEIGHT &&
-        segment.x >= 0 &&
-        segment.x < GRID_WIDTH
+      const key = event.key.toLowerCase();
+      const turn = STEER.find(
+        ([letter, arrow]) => letter === key || arrow === event.key,
+      );
+      if (turn) {
+        event.preventDefault();
+        dispatch({ type: "turn", direction: turn[2] });
+      } else if (key === "q" || key === "escape") {
+        event.preventDefault();
+        onExit();
+      } else if (
+        (key === "p" && !ended) ||
+        (key === "r" && ended) ||
+        (key === "enter" && !(event.target instanceof HTMLButtonElement))
       ) {
-        grid[segment.y]![segment.x] = index === 0 ? "@@" : "oo";
+        event.preventDefault();
+        if (!event.repeat) dispatch({ type: "toggle" });
       }
-    });
-
-    if (
-      food.y >= 0 &&
-      food.y < GRID_HEIGHT &&
-      food.x >= 0 &&
-      food.x < GRID_WIDTH
-    ) {
-      grid[food.y]![food.x] = "**";
     }
-
-    return grid;
-  };
-
-  const grid = renderGrid();
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [ended, onExit]);
 
   return (
     <div
-      ref={containerRef}
-      className="flex h-full w-full flex-col bg-black font-mono text-green-500"
-      style={{ fontSize: "14px", lineHeight: "1.2" }}
+      ref={container}
+      className="terminal-text flex h-full w-full flex-col justify-center bg-black px-[3%] py-3 text-green-400 select-none"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-green-700 px-4 py-2 text-green-400">
-        <span className="text-lg font-bold">SNAKE</span>
-        <span className="text-sm">
-          Score: <span className="font-bold text-yellow-400">{score}</span> |
-          High: <span className="text-cyan-400">{highScore}</span>
-        </span>
-      </div>
+      <header className="flex shrink-0 items-center justify-between whitespace-nowrap">
+        <span className="text-green-300">SNAKE</span>
+        <span>SCORE {String(score).padStart(5, "0")}</span>
+        <span>BEST {String(best).padStart(5, "0")}</span>
+      </header>
 
-      {/* Game area - fills remaining space */}
-      <div className="flex flex-1 items-center justify-center overflow-hidden p-4">
-        <div className="relative border border-green-700 bg-gray-950">
-          <pre
-            className="leading-none whitespace-pre text-green-500 select-none"
-            style={{
-              fontSize: "14px",
-              lineHeight: "16px",
-              fontFamily: "monospace",
-            }}
-          >
-            <span className="text-green-700">
-              {"╔" + "═".repeat(GRID_WIDTH * CELL_CHAR_WIDTH) + "╗"}
+      {/* A fixed logical board survives zoom, camera motion and phone rotation. */}
+      <div
+        className="grid max-h-[58cqw] min-h-0 flex-1 place-items-center"
+        style={{ containerType: "size" }}
+      >
+        <div
+          className="relative border border-green-600 leading-none"
+          style={{
+            width: "min(99cqw,190cqh)",
+            aspectRatio: WIDTH / HEIGHT,
+            fontSize: "min(3.7cqw,7.15cqh)",
+          }}
+        >
+          {food >= 0 && (
+            <span
+              className="absolute grid place-items-center text-green-300 motion-safe:animate-pulse"
+              style={cell(food)}
+            >
+              **
             </span>
-            {"\n"}
-            {grid.map((row, y) => (
-              <React.Fragment key={y}>
-                <span className="text-green-700">║</span>
-                {row.map((cell, x) => {
-                  if (cell === "@@")
-                    return (
-                      <span
-                        key={x}
-                        className="bg-green-900 font-bold text-green-300"
-                      >
-                        @@
-                      </span>
-                    );
-                  if (cell === "oo")
-                    return (
-                      <span key={x} className="bg-green-950 text-green-500">
-                        oo
-                      </span>
-                    );
-                  if (cell === "**")
-                    return (
-                      <span
-                        key={x}
-                        className="animate-pulse font-bold text-red-400"
-                      >
-                        **
-                      </span>
-                    );
-                  return (
-                    <span key={x} className="text-gray-900">
-                      {"  "}
-                    </span>
-                  );
-                })}
-                <span className="text-green-700">║</span>
-                {"\n"}
-              </React.Fragment>
-            ))}
-            <span className="text-green-700">
-              {"╚" + "═".repeat(GRID_WIDTH * CELL_CHAR_WIDTH) + "╝"}
-            </span>
-          </pre>
-
-          {/* Game over overlay */}
-          {gameOver && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80">
-              <div className="mb-2 text-2xl font-bold text-red-500">
-                GAME OVER
-              </div>
-              <div className="mb-4 text-lg text-yellow-400">
-                Final Score: {score}
-              </div>
-              <div className="text-sm text-gray-400">
-                [R] Restart | [Q/ESC] Quit
-              </div>
-            </div>
           )}
-
-          {/* Pause overlay */}
-          {isPaused && !gameOver && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70">
-              <div className="text-xl font-bold text-yellow-400">PAUSED</div>
-              <div className="mt-2 text-sm text-gray-500">[P] Resume</div>
+          {snake.map((part, i) => (
+            <span
+              key={part}
+              className="absolute grid place-items-center text-green-400"
+              style={cell(part)}
+            >
+              {i === 0 ? "@@" : "oo"}
+            </span>
+          ))}
+          {phase !== "playing" && (
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-[0.62em] bg-black text-center text-green-400"
+              style={{ fontSize: "clamp(17px, 4.4cqw, 25px)" }}
+            >
+              {phase === "ready" ? (
+                <>
+                  <span
+                    className="text-left whitespace-pre text-green-300"
+                    style={{ lineHeight: 0.63, fontSize: "1.15em" }}
+                    aria-hidden="true"
+                  >
+                    {TITLE}
+                  </span>
+                  <div>Eat ** and avoid the walls.</div>
+                </>
+              ) : (
+                <div className="text-green-300">
+                  {phase === "over"
+                    ? "GAME OVER"
+                    : phase === "won"
+                      ? "BOARD CLEARED"
+                      : "PAUSED"}
+                </div>
+              )}
+              {ended && <div>Final score {score}</div>}
+              <div>
+                {ended
+                  ? "Press R to restart"
+                  : phase === "ready"
+                    ? "Press Enter to start"
+                    : "Press P to resume"}
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="flex justify-between border-t border-green-700 px-4 py-2 text-xs text-gray-500">
-        <span>[W/A/S/D or Arrows] Move</span>
-        <span>[P] Pause | [Q/ESC] Quit</span>
-      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-1 text-xs whitespace-nowrap">
+        <span>Move with WASD or arrow keys</span>
+        <span>P pause</span>
+        <span>Q quit</span>
+      </footer>
     </div>
   );
 }

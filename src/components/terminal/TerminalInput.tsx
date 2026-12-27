@@ -57,23 +57,8 @@ export function TerminalInput({
     [commandHistory],
   );
 
-  // Focus input on mount and when clicked anywhere
   useEffect(() => {
-    const focusInput = () => {
-      if (!disabled && inputRef.current) {
-        // preventScroll: true prevents browser from scrolling transformed containers
-        inputRef.current.focus({ preventScroll: true });
-        // Move cursor to end of input
-        const len = inputRef.current.value.length;
-        inputRef.current.setSelectionRange(len, len);
-        setCursorPos(len);
-      }
-    };
-
-    focusInput();
-    window.addEventListener("click", focusInput);
-
-    return () => window.removeEventListener("click", focusInput);
+    if (!disabled) inputRef.current?.focus({ preventScroll: true });
   }, [disabled]);
 
   const handleSubmit = useCallback(
@@ -146,7 +131,7 @@ export function TerminalInput({
       }
 
       // Tab completion (or cycle through search results in search mode)
-      if (e.key === "Tab") {
+      if (e.key === "Tab" && !e.shiftKey) {
         e.preventDefault();
 
         // In search mode, Tab cycles through matching history entries
@@ -245,7 +230,11 @@ export function TerminalInput({
       }
 
       // Cancel current line with Ctrl+C or Cmd+C
-      if (e.key === "c" && (e.ctrlKey || e.metaKey)) {
+      if (
+        e.key === "c" &&
+        (e.ctrlKey || e.metaKey) &&
+        !window.getSelection()?.toString()
+      ) {
         e.preventDefault();
         // Exit search mode if active
         if (searchMode) {
@@ -343,31 +332,34 @@ export function TerminalInput({
           {user}@{hostname}
         </span>
         <span className="text-green-600">:</span>
-        <span className="font-bold text-blue-400">{displayPath}</span>
+        <span className="font-bold text-green-300">{displayPath}</span>
         <span className="whitespace-pre text-green-600">$ </span>
-        <span className="whitespace-pre text-green-300">
+        <span className="whitespace-pre-wrap text-green-300">
           {textBeforeCursor}
         </span>
         {!searchMode && (
           <span className="relative">
-            <span className="animate-blink absolute top-0 left-0 h-[1.1em] w-[0.6em] bg-green-400" />
+            <span className="animate-blink absolute top-0 left-0 h-[1em] w-[1ch] bg-green-400" />
           </span>
         )}
-        <span className="whitespace-pre text-green-300">{textAfterCursor}</span>
+        <span className="whitespace-pre-wrap text-green-300">
+          {textAfterCursor}
+        </span>
       </div>
       {/* Search mode indicator */}
       {searchMode && (
-        <div className="break-all text-yellow-400">
-          <span className="text-yellow-600">(reverse-i-search): </span>
-          <span className="text-yellow-300">{searchQuery}</span>
+        <div className="break-all text-green-400">
+          <span className="text-green-600">(reverse-i-search): </span>
+          <span className="text-green-300">{searchQuery}</span>
           <span className="relative">
-            <span className="animate-blink absolute top-0 left-0 h-[1.1em] w-[0.6em] bg-yellow-400" />
+            <span className="animate-blink absolute top-0 left-0 h-[1em] w-[1ch] bg-green-400" />
           </span>
         </div>
       )}
       {/* Hidden input for capturing keystrokes */}
       <input
         ref={inputRef}
+        aria-label="Terminal command"
         type="text"
         value={searchMode ? searchQuery : input}
         onChange={handleInputChange}

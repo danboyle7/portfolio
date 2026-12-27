@@ -1,5 +1,7 @@
 "use client";
 
+import { AppHeader } from "./TerminalHeader";
+
 import React, {
   useState,
   useEffect,
@@ -68,6 +70,27 @@ export function SkillsSection({ onExit, onBack }: SkillsSectionProps) {
           e.preventDefault();
           setSelectedCategory(null);
           break;
+        case "a":
+        case "A":
+          e.preventDefault();
+          setSelectedCategory(null);
+          break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5":
+        case "6":
+        case "7":
+        case "8":
+        case "9": {
+          const category = categories[Number.parseInt(e.key, 10) - 1];
+          if (category) {
+            e.preventDefault();
+            setSelectedCategory(category.name);
+          }
+          break;
+        }
         case "o":
         case "O":
           e.preventDefault();
@@ -77,7 +100,7 @@ export function SkillsSection({ onExit, onBack }: SkillsSectionProps) {
           break;
       }
     },
-    [onExit, onBack],
+    [categories, onExit, onBack],
   );
 
   // Get all skills or filtered by category, then sort
@@ -104,106 +127,47 @@ export function SkillsSection({ onExit, onBack }: SkillsSectionProps) {
       onKeyDown={handleKeyDown}
       className="terminal-text flex h-full flex-col bg-black font-mono outline-none"
     >
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-green-800 px-2 py-1">
-        <div className="flex items-center gap-2">
-          <span className="text-green-500">┌─</span>
-          <span className="font-bold text-green-400">SKILLS</span>
-          <span className="text-green-500">─┐</span>
-          <span className="text-xs text-gray-600">
-            ({displayedSkills.length})
+      <AppHeader title="SKILLS" onBack={onBack} onExit={onExit} />
+
+      {/* Keyboard-only filter bar */}
+      <div className="shrink-0 border-b border-green-900 bg-green-950/20 px-2 py-1 text-xs text-green-600">
+        <span>[a] all</span>
+        {categories.map((cat, index) => (
+          <span key={cat.name} className="ml-2">
+            [{index + 1}] {cat.name}
           </span>
-        </div>
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="cursor-pointer text-gray-500 hover:text-green-400"
-            >
-              [b] back
-            </button>
-          )}
-          <button
-            onClick={onExit}
-            className="cursor-pointer text-gray-500 hover:text-green-400"
-          >
-            [q] exit
-          </button>
-        </div>
-      </div>
-
-      {/* Filter bar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 bg-green-950/20 px-2 py-1">
-        <span className="mr-1 text-[10px] text-gray-600">Filter:</span>
-        <button
-          onClick={() => setSelectedCategory(null)}
-          className={`cursor-pointer border px-1.5 py-px text-[10px] transition-colors ${
-            selectedCategory === null
-              ? "border-green-500 bg-green-900/50 text-green-300"
-              : "border-green-900 text-gray-500 hover:border-green-700 hover:text-green-400"
-          }`}
-        >
-          All
-        </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.name}
-            onClick={() =>
-              setSelectedCategory(
-                cat.name === selectedCategory ? null : cat.name,
-              )
-            }
-            className={`cursor-pointer border px-1.5 py-px text-[10px] transition-colors ${
-              selectedCategory === cat.name
-                ? "border-green-500 bg-green-900/50 text-green-300"
-                : "border-green-900 text-gray-500 hover:border-green-700 hover:text-green-400"
-            }`}
-          >
-            {cat.name}
-          </button>
         ))}
+        <span className="ml-2 text-green-800">
+          active:{selectedCategory ?? "all"}
+        </span>
       </div>
 
-      {/* Sort button */}
-      <div className="flex shrink-0 items-center gap-2 bg-green-950/10 px-2 py-1">
-        <span className="text-[10px] text-gray-600">Sort:</span>
-        <button
-          onClick={() =>
-            setSortOrder((s) =>
-              s === "none" ? "desc" : s === "desc" ? "asc" : "none",
-            )
-          }
-          className={`cursor-pointer border px-1.5 py-px text-[10px] transition-colors ${
-            sortOrder !== "none"
-              ? "border-green-500 bg-green-900/50 text-green-300"
-              : "border-green-900 text-gray-500 hover:border-green-700 hover:text-green-400"
-          }`}
-        >
-          {sortOrder === "none"
-            ? "None"
-            : sortOrder === "desc"
-              ? "↓ Z to A"
-              : "↑ A to Z"}
-        </button>
-        <span className="text-[10px] text-gray-600">[o]</span>
+      {/* Keyboard-only sort status */}
+      <div className="shrink-0 border-b border-green-900 bg-green-950/10 px-2 py-1 text-xs text-green-600">
+        [o] sort:{" "}
+        {sortOrder === "none"
+          ? "none"
+          : sortOrder === "desc"
+            ? "Z to A"
+            : "A to Z"}
       </div>
 
       {/* Separator */}
       <div className="border-b border-green-900" />
 
       {/* Skills grid - max 4 columns */}
-      <div className="flex-1 overflow-auto p-2">
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4">
+      <div className="flex-1 overflow-auto p-1.5">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
           {displayedSkills.map((skill, index) => (
             <div
               key={index}
-              className="flex items-center justify-between gap-1 border border-green-900 p-1.5 transition-colors hover:border-green-700 hover:bg-green-950/20"
+              className="flex items-center justify-between gap-1 border border-green-900 p-1.5"
             >
               <span className="truncate text-xs text-green-400">
                 <span className="text-green-700">›</span> {skill.name}
               </span>
               {skill.years && (
-                <span className="shrink-0 text-[9px] text-gray-600">
+                <span className="shrink-0 text-xs text-green-600">
                   {skill.years}y
                 </span>
               )}
@@ -213,7 +177,7 @@ export function SkillsSection({ onExit, onBack }: SkillsSectionProps) {
       </div>
 
       {/* Footer */}
-      <div className="flex shrink-0 flex-wrap gap-x-3 border-t border-green-800 px-2 py-1 text-gray-600">
+      <div className="flex shrink-0 flex-wrap gap-x-3 border-t border-green-800 px-2 py-1 text-green-600">
         <span>
           <span className="text-green-700">[esc]</span> clear
         </span>
