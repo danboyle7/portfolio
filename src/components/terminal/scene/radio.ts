@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { buildClock } from "./clock";
+import { tapeLabels } from "./tapeLabels";
+import { bookshelfSpeaker } from "./speaker";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {
   box,
@@ -15,9 +17,11 @@ import {
 } from "./materials";
 
 // Variations in the paper stock and scuffed plastic are fixed between visits.
-function tapeSpine(text: string, full: boolean, index: number) {
+function tapeSpine(index: number) {
+  const label = tapeLabels[index]!;
   const random = randomSequence(123 + index * 73);
-  return paint(480, 84, (ctx) => {
+  return paint(960, 168, (ctx) => {
+    ctx.scale(2, 2);
     const plastic = ctx.createLinearGradient(0, 0, 0, 84);
     plastic.addColorStop(0, "#4a4035");
     plastic.addColorStop(0.07, "#130f0d");
@@ -42,7 +46,7 @@ function tapeSpine(text: string, full: boolean, index: number) {
     ctx.save();
     ctx.translate(46 + random() * 9, 9 + random() * 2);
     ctx.rotate((random() - 0.5) * 0.021);
-    const w = full ? (index === 1 ? 118 : 277) : 302;
+    const w = 302;
     ctx.fillStyle = ["#d8c5a9", "#c7b698", "#e3d3b9", "#d9c8ae"][index % 4]!;
     ctx.beginPath();
     ctx.roundRect(0, 0, w, 64, 5);
@@ -50,11 +54,15 @@ function tapeSpine(text: string, full: boolean, index: number) {
     ctx.fillStyle = "#967d5f91";
     ctx.fillRect(5, 13, w - 10, 1.5);
     ctx.fillRect(5, 53, w - 10, 1.5);
-    ctx.fillStyle = full ? "#271d14" : "#302321";
-    ctx.font = full
-      ? "500 27px Helvetica, sans-serif"
-      : "italic bold 30px 'Bradley Hand', Georgia";
-    ctx.fillText(text, 13, 43, w - 24);
+    const pen = new Path2D(label.strokes);
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.strokeStyle = label.ink;
+    ctx.lineWidth = 3.9;
+    ctx.stroke(pen);
+    // A felt nib leaves broader strokes along one diagonal.
+    ctx.translate(1.25, -0.65);
+    ctx.globalAlpha = 0.67;
+    ctx.stroke(pen);
     ctx.restore();
     for (let i = 0; i < 460; i++) {
       ctx.fillStyle = random() > 0.52 ? "#f7edce24" : "#27170a37";
@@ -63,24 +71,18 @@ function tapeSpine(text: string, full: boolean, index: number) {
   });
 }
 
-function cassettes(
-  scene: THREE.Scene,
-  position: Point,
-  labels: string[],
-  fullSize: boolean,
-) {
-  const stack = place(scene, new THREE.Group(), position);
-  const size = fullSize ? 1.93 : 1.54;
-  stack.rotation.y = fullSize ? -0.101 : 0.021;
+function cassettes(scene: THREE.Scene) {
+  const stack = place(scene, new THREE.Group(), [-3.82, 0.538, -2.594]);
+  const size = 1.54;
+  stack.rotation.y = 0.021;
   const cases = new THREE.InstancedMesh(
     new RoundedBoxGeometry(size, 0.33, 1.17, 1, 0.023),
     surface("#161312", 0.37, 0.12),
-    labels.length,
+    tapeLabels.length,
   );
   cases.castShadow = cases.receiveShadow = true;
   stack.add(cases);
-  const tab = surface("#bba990");
-  labels.forEach((text, i) => {
+  for (const i of tapeLabels.keys()) {
     const tape = place(stack, new THREE.Group(), [
       0.036 * Math.sin(i * 5),
       0.165 + i * 0.338,
@@ -89,11 +91,7 @@ function cassettes(
     tape.rotation.y = 0.067 * Math.sin(i * 26);
     tape.updateMatrix();
     cases.setMatrixAt(i, tape.matrix);
-    if (fullSize && (i === 2 || i === 4)) {
-      face(tape, 0.52, 0.166, [-size / 2 - 0.002, 0, 0.014], tab).rotation.y =
-        -Math.PI / 2;
-    }
-    const map = tapeSpine(text, fullSize, i);
+    const map = tapeSpine(i);
     face(
       tape,
       size - 0.052,
@@ -106,7 +104,7 @@ function cassettes(
         roughness: 0.54,
       }),
     );
-  });
+  }
 }
 
 // The lathe's horizontal texture coordinate follows the spindle angle. Radial
@@ -400,6 +398,7 @@ function receivers(scene: THREE.Scene, brass: THREE.Material) {
     }
   }
   receiverLid(unit);
+  bookshelfSpeaker(unit);
   const updateClock = buildClock(unit);
   const holder = place(unit, new THREE.Group(), [0.93, 2.615, 0.576]);
   holder.rotation.x = -0.114;
@@ -456,8 +455,6 @@ function tuner() {
       ctx.fillRect(90 + i * 7.36, 61 - size, 2, size);
       ctx.fillRect(90 + i * 7.36, 69, 2, size);
     }
-    ctx.fillStyle = "#a1300d";
-    ctx.fillRect(259, 2, 5, 132);
   });
 }
 
@@ -471,18 +468,21 @@ function portableRadio(scene: THREE.Scene, brass: THREE.Material) {
   box(radio, [2.296, 0.936, 0.22], [0, 0.549, 0.31], red, 0.063);
   box(radio, [1.21, 0.323, 0.058], [-0.449, 0.721, 0.426], black, 0.031);
   const scale = tuner();
-  face(
+  const backlight = new THREE.MeshStandardMaterial({
+    map: scale,
+    emissiveMap: scale,
+    emissive: "#ffac45",
+    emissiveIntensity: 0.05,
+    roughness: 0.28,
+  });
+  face(radio, 1.14, 0.264, [-0.45, 0.725, 0.458], backlight);
+  const needle = box(
     radio,
-    1.14,
-    0.264,
-    [-0.45, 0.725, 0.458],
-    new THREE.MeshStandardMaterial({
-      map: scale,
-      emissiveMap: scale,
-      emissive: "#432c18",
-      roughness: 0.28,
-    }),
+    [0.018, 0.25, 0.007],
+    [-0.84, 0.725, 0.464],
+    new THREE.MeshBasicMaterial({ color: "#ac1c09" }),
   );
+  needle.castShadow = false;
   box(radio, [1.22, 0.36, 0.062], [-0.445, 0.305, 0.434], black, 0.036);
   const weave = paint(96, 96, (ctx) => {
     ctx.fillStyle = "#080804";
@@ -510,8 +510,31 @@ function portableRadio(scene: THREE.Scene, brass: THREE.Material) {
   dial(knob, [0, 0, -0.001], 0.132, brass);
   box(knob, [0.016, 0.092, 0.02], [0, 0.059, 0.102], black);
   const pilot = new THREE.MeshBasicMaterial({ color: "#622316" });
-  cylinder(radio, 0.026, 0.021, [-0.121, 0.293, 0.473], pilot).rotation.x =
+  cylinder(radio, 0.041, 0.019, [-1.0, 0.342, 0.473], rim).rotation.x =
     Math.PI / 2;
+  cylinder(radio, 0.032, 0.021, [-1.0, 0.342, 0.482], pilot).rotation.x =
+    Math.PI / 2;
+  const glow = paint(64, 64, (ctx) => {
+    const light = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    light.addColorStop(0, "#ffe4aa");
+    light.addColorStop(0.26, "#ff4815a0");
+    light.addColorStop(1, "#ff280000");
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, 64, 64);
+  });
+  const halo = face(
+    radio,
+    0.28,
+    0.28,
+    [-1.0, 0.342, 0.496],
+    new THREE.MeshBasicMaterial({
+      map: glow,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  knob.rotation.z = 1.26;
   box(radio, [0.838, 0.022, 0.279], [-0.27, 1.054, 0.05], black, 0.01);
   const keys = new THREE.InstancedMesh(
     new RoundedBoxGeometry(0.126, 0.076, 0.213, 1, 0.016),
@@ -560,9 +583,31 @@ function portableRadio(scene: THREE.Scene, brass: THREE.Material) {
   );
   return {
     radio,
-    setSound(on: boolean) {
-      pilot.color.set(on ? "#ff5423" : "#622316");
-      knob.rotation.z = on ? -1.21 : 1.26;
+    updateRadio(
+      on: boolean,
+      progress: number,
+      elapsed: number,
+      reducedMotion: boolean,
+    ) {
+      pilot.color.set(on ? "#ff9b3b" : "#622316");
+      halo.visible = on;
+      const target = on ? -1.21 : 1.26;
+      const speed = reducedMotion ? 3 : 15 * elapsed;
+      knob.rotation.z += THREE.MathUtils.clamp(
+        target - knob.rotation.z,
+        -speed,
+        speed,
+      );
+      const t = reducedMotion && on ? 1 : progress;
+      // The needle coasts past the station and settles as the static clears.
+      const travel =
+        THREE.MathUtils.smoothstep(t, 0.02, 0.79) -
+        0.16 * THREE.MathUtils.smoothstep(t, 0.79, 0.95);
+      needle.position.x = -0.84 + 0.326 * travel;
+      backlight.emissiveIntensity = on
+        ? 0.65 + 1.18 * THREE.MathUtils.smoothstep(t, 0, 0.24)
+        : 0.05;
+      return Math.abs(knob.rotation.z - target) > 0.001 || (t > 0 && t < 1);
     },
   };
 }
@@ -570,27 +615,8 @@ function portableRadio(scene: THREE.Scene, brass: THREE.Material) {
 export function buildStereo(scene: THREE.Scene) {
   const brass = machinedBrass();
   const updateTime = receivers(scene, brass);
-  cassettes(
-    scene,
-    [5.729, 2.12, -2.572],
-    [
-      "System",
-      "Files",
-      "Archive",
-      "Misc",
-      "Work Files",
-      "Utilities",
-      "Backups ’87",
-    ],
-    true,
-  );
   const shelf = surface("#422819", 0.49);
   box(scene, [2.1, 0.538, 1.497], [-3.839, 0.269, -2.546], shelf, 0.049);
-  cassettes(
-    scene,
-    [-3.78, 0.538, -2.594],
-    ["Computer Fair ’85", "Computer Fair", "Summer Mix", "Road trip ’88"],
-    false,
-  );
+  cassettes(scene);
   return { ...portableRadio(scene, brass), updateTime };
 }

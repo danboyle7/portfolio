@@ -3,13 +3,14 @@ import { buildBackdrop } from "./backdrop";
 import { workstationCamera } from "./camera";
 import { createClutter } from "./clutter";
 import { buildDesk } from "./desk";
-import { keySounds, virtualKeyboard } from "./input";
+import { deskSounds, virtualKeyboard } from "./input";
 import { createKeyboard } from "./keyboard";
 import { createLavaLamp } from "./lava";
 import { place, studioReflections } from "./materials";
 import { createMonitor } from "./monitor";
 import { contactLighting } from "./occlusion";
 import { buildStereo } from "./radio";
+import { radioPlayer } from "./radioAudio";
 
 export interface Settings {
   power: boolean;
@@ -146,10 +147,14 @@ export function mountWorkstation(
   keyboard.group.position.z = 0.115;
   const shading = contactLighting(renderer, scene, view.camera);
   const virtualKey = virtualKeyboard(screen);
-  const sound = keySounds();
+  const sound = deskSounds();
+  const radio = radioPlayer(invalidate);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const cube = clutter.getObjectByName("cubeTop");
+  const quarterTurn = Math.PI / 2;
+  const turnMs = 200;
   let cubeGoal = 0;
+  let cubeEnd = 0;
   let frame = 0,
     timer = 0,
     lastTime = 0;
@@ -188,11 +193,19 @@ export function mountWorkstation(
     }
     let twisting = false;
     if (cube && cube.rotation.y !== cubeGoal) {
-      cube.rotation.y = reduced.matches
-        ? cubeGoal
-        : Math.min(cubeGoal, cube.rotation.y + elapsed * 7.8);
+      const remaining = reduced.matches ? 0 : Math.max(0, cubeEnd - time);
+      cube.rotation.y = Math.max(
+        cube.rotation.y,
+        cubeGoal - (quarterTurn * remaining) / turnMs,
+      );
       twisting = cube.rotation.y !== cubeGoal;
     }
+    const tuning = stereo.updateRadio(
+      radio.powered,
+      radio.progress,
+      elapsed,
+      reduced.matches,
+    );
     const animated = !reduced.matches && (!settings.focus || moving);
     const wax =
       animated && settings.lamp && frustum.intersectsSphere(lampBounds);
@@ -202,7 +215,7 @@ export function mountWorkstation(
     renderer.render(scene, view.camera);
     shading?.render(twisting || dirty);
     dirty = false;
-    if (moving || twisting) frame = requestAnimationFrame(draw);
+    if (moving || twisting || tuning) frame = requestAnimationFrame(draw);
     else if (wax || steam)
       timer = window.setTimeout(() => {
         frame = requestAnimationFrame(draw);
@@ -222,7 +235,6 @@ export function mountWorkstation(
     monitor.setZoom(next.focus);
     lamp.setPower(next.lamp);
     bounce.visible = next.lamp;
-    stereo.setSound(next.sound);
     spill.intensity = next.power ? 0.85 * next.brightness : 0;
     invalidate();
   }
@@ -234,8 +246,9 @@ export function mountWorkstation(
     invalidate();
   }
 
-  const actions = new Map<THREE.Object3D, Action>();
-  function bind(node: THREE.Object3D | undefined, action: Action) {
+  type DeskAction = Action | "radio";
+  const actions = new Map<THREE.Object3D, DeskAction>();
+  function bind(node: THREE.Object3D | undefined, action: DeskAction) {
     if (node) actions.set(node, action);
   }
   bind(monitor.controls.power, "power");
@@ -246,7 +259,7 @@ export function mountWorkstation(
   bind(desk.disks, "projects");
   bind(desk.cup, "fortune");
   bind(desk.note, "contact");
-  bind(stereo.radio, "sound");
+  bind(stereo.radio, "radio");
   bind(clutter.getObjectByName("puzzleCube"), "cube");
   bind(clutter.getObjectByName("books"), "blog");
   const ray = new THREE.Raycaster();
@@ -277,7 +290,7 @@ export function mountWorkstation(
     if (held.has(code) === down) return;
     if (down) {
       held.add(code);
-      if (settings.sound) sound.play();
+      if (settings.sound) sound.key();
     } else held.delete(code);
     keyboard.press(code, down);
     invalidate();
@@ -289,7 +302,7 @@ export function mountWorkstation(
     brightness: number;
     dragging: boolean;
     code?: string;
-    action?: Action;
+    action?: DeskAction;
   };
   let drag: Drag | undefined;
   function start(e: PointerEvent) {
@@ -358,13 +371,21 @@ export function mountWorkstation(
     if (dragging || e.type !== "pointerup") return;
     if (code) {
       if (settings.power) virtualKey(code);
+    } else if (action === "radio") {
+      radio.toggle();
     } else if (action === "cube") {
-      cubeGoal += Math.PI / 2;
+      // Queue rapid clicks on the same timeline as the mechanical sounds.
+      const now = performance.now();
+      const delay = reduced.matches ? 0 : Math.max(0, cubeEnd - now);
+      const duration = reduced.matches ? 0 : turnMs;
+      cubeGoal += quarterTurn;
+      cubeEnd = now + delay + duration;
+      sound.cubeTurn(reduced.matches, delay / 1000);
       invalidate();
     } else if (action === "brightness") {
       handle("brightness", 1);
     } else if (action) {
-      if (settings.sound && action !== "sound" && settings.power) sound.play();
+      if (settings.sound && settings.power) sound.key();
       handle(action);
     }
   }
@@ -398,6 +419,11 @@ export function mountWorkstation(
     { signal },
   );
   document.addEventListener("visibilitychange", syncClock, { signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => radio.visibilityChanged(),
+    { signal },
+  );
   reduced.addEventListener("change", invalidate, { signal });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -417,7 +443,7 @@ export function mountWorkstation(
   lamp.update(0);
   return {
     update,
-    click: () => sound.play(),
+    click: () => sound.key(),
     dispose() {
       disposed = true;
       events.abort();
@@ -426,6 +452,7 @@ export function mountWorkstation(
       clearTimeout(clockTimer);
       cancelAnimationFrame(frame);
       sound.dispose();
+      radio.dispose();
       shading?.dispose();
       disposeObjects(scene);
       renderer.dispose();

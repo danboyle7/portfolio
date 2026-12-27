@@ -126,15 +126,28 @@ export function virtualKeyboard(screen: HTMLElement) {
   };
 }
 
-// The keyboard is silent until visitors opt into mechanical sounds.
-export function keySounds() {
+// Short mechanical effects share one context, independent of the radio.
+export function deskSounds() {
   let context: AudioContext | undefined;
+  // SpaceJoe's CC0 Rubik Cube Turns 5–8, trimmed to four 250 ms takes.
+  // https://freesound.org/people/SpaceJoe/sounds/486581/ through 486584
+  const cubeData = fetch("/workstation/cube-turns.mp3")
+    .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+    .catch(() => undefined);
+  let turns: Promise<AudioBuffer | undefined> | undefined;
+  let lastTake = -1;
+
+  function wake() {
+    if (!window.AudioContext) return;
+    context ??= new AudioContext();
+    if (context.state === "suspended") void context.resume();
+    return context;
+  }
+
   return {
-    play() {
-      if (!window.AudioContext) return;
-      context ??= new AudioContext();
-      const audio = context;
-      if (audio.state === "suspended") void audio.resume();
+    key() {
+      const audio = wake();
+      if (!audio) return;
       const source = audio.createBufferSource();
       const buffer = audio.createBuffer(
         1,
@@ -153,6 +166,31 @@ export function keySounds() {
       filter.frequency.value = 2100 + Math.random() * 700;
       source.connect(filter).connect(audio.destination);
       source.start();
+    },
+    cubeTurn(instant: boolean, delay: number) {
+      const audio = wake();
+      if (!audio) return;
+      const when = audio.currentTime + delay;
+      turns ??= cubeData
+        .then((data) => data && audio.decodeAudioData(data))
+        .catch(() => undefined);
+      void turns.then((buffer) => {
+        if (!buffer || audio.state === "closed") return;
+        // Choose a different take each time, keeping the recorded pitch.
+        const choices = lastTake < 0 ? 4 : 3;
+        lastTake = (lastTake + 1 + Math.floor(Math.random() * choices)) % 4;
+        const source = audio.createBufferSource();
+        source.buffer = buffer;
+        const gain = audio.createGain();
+        const start = Math.max(when, audio.currentTime);
+        // Reduced motion skips the slide. Fade into the final clack to
+        // avoid a discontinuity when starting partway through a take.
+        const skip = instant ? 0.135 : 0;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.77, start + 0.004);
+        source.connect(gain).connect(audio.destination);
+        source.start(start, lastTake * 0.25 + skip, 0.25 - skip);
+      });
     },
     dispose() {
       void context?.close();
