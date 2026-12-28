@@ -1,0 +1,137 @@
+.keyboard {
+  --key: #fff;
+  --action: #b4bac3;
+  --key-height: clamp(33px, 5.15cqh, 47px);
+  --key-gap: clamp(4px, 1.04cqh, 11px);
+  position: relative;
+  flex: none;
+  padding: 10px 3px 0;
+  background: linear-gradient(#d2d6dd, #dce0e6);
+  color: #080809;
+  box-shadow: 0 -0.5px #aeb4bc;
+  display: flex;
+  flex-direction: column;
+  gap: var(--key-gap);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  z-index: 2;
+}
+.keyboard[data-dark="true"] {
+  --key: #68686c;
+  --action: #48484d;
+  background: #303034;
+  box-shadow: 0 -0.5px #111;
+  color: #fff;
+}
+.row {
+  display: flex;
+  gap: 1.48cqw;
+  justify-content: center;
+  height: var(--key-height);
+}
+.row[data-indent="true"] {
+  padding-inline: 5%;
+}
+.row button {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-size: clamp(18px, 5.8cqw, 25px);
+  border-radius: clamp(5px, 1.55cqw, 8px);
+  background: var(--key);
+  box-shadow: 0 1.2px 0 #0005;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.row
+  button:is([data-kind="toggle"], [data-kind="action"], [data-kind="shift"]) {
+  flex: 0 0 11%;
+  background: var(--action);
+}
+.row button[data-kind="shift"] {
+  color: black;
+  background: white;
+}
+.row:nth-child(3) button:first-child:not([data-kind="letter"]) {
+  margin-right: 2.4cqw;
+}
+.row:nth-child(3) button:last-child {
+  margin-left: 2.4cqw;
+}
+.row button:not([data-kind="letter"]) {
+  font-size: 16px;
+}
+.row button[data-kind="switch"],
+.row button[data-kind="return"] {
+  background: var(--action);
+  flex: 0 0 22%;
+}
+.row button[data-kind="space"] {
+  flex: 4 1 0;
+}
+.row:has([data-kind="space"]) button[data-kind="letter"] {
+  flex: 0 0 10%;
+  font-size: 20px;
+}
+.row button[aria-label="search"] {
+  color: white;
+  background: var(--blue);
+}
+.row button:active {
+  filter: brightness(0.88);
+}
+.pop {
+  position: absolute;
+  bottom: 65%;
+  font-size: 31px;
+  padding: 7px;
+  border-radius: 9px;
+  background: var(--key);
+  min-width: 125%;
+  box-shadow: 0 2px 8px #0002;
+  z-index: 2;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 4.7%;
+  height: clamp(33px, 4.9cqh, 49px);
+}
+.footer button {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 42px;
+  color: #505966;
+}
+.keyboard[data-dark="true"] .footer button {
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .keyboard {
+    animation: rise 0.21s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(50%);
+    opacity: 0.3;
+  }
+}
+@container (max-height:490px) {
+  .keyboard {
+    --key-height: 29px;
+    --key-gap: 4px;
+    padding-top: 5px;
+  }
+  .footer {
+    height: 26px;
+  }
+  .row button {
+    font-size: 18px;
+  }
+}

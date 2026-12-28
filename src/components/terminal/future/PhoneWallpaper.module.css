@@ -1,0 +1,111 @@
+.wallpaper {
+  max-width: 600px;
+  margin-inline: auto;
+}
+.previews,
+.choices {
+  background: var(--surface, #fff);
+  border-radius: 21px;
+  overflow: hidden;
+}
+.previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 158px));
+  justify-content: center;
+  gap: 16px;
+  padding: 20px 16px 14px;
+  font-size: 13px;
+  font-weight: 510;
+  text-align: center;
+}
+.previews figcaption {
+  margin-top: 11px;
+}
+.heading {
+  margin: 24px var(--inset, 16px) 7px;
+  font-weight: 540;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  color: #68686f;
+}
+.choices > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px var(--inset, 16px);
+  width: 100%;
+  min-height: 49px;
+  text-align: start;
+  letter-spacing: inherit;
+}
+.choices > button + button::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto calc(var(--inset, 16px) + 41px);
+  height: 1px;
+  transform: scaleY(0.6);
+  background: var(--hairline, #3c3c4333);
+}
+.choices > button:active {
+  background: #d9d9df;
+}
+.choices > button > span:first-child {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  font-size: 30px;
+  flex: none;
+}
+.aurora {
+  background: url(../scene/aurora.webp) center / cover;
+}
+.desk {
+  background: url(../scene/1992.webp) center / cover;
+}
+.choices > button[aria-pressed="true"] > span:last-child {
+  color: var(--blue, #007aff);
+  margin-left: auto;
+}
+.choices > button[aria-expanded] > span:last-child {
+  color: #919196;
+}
+.caption {
+  margin-left: auto;
+  color: #747478;
+  font-size: 15px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.library:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.library button {
+  background: #e4e4e9 center / cover;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: end;
+  padding: 6px;
+}
+.library button:active {
+  filter: brightness(0.75);
+}
+.library button > span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  background: var(--blue, #007aff);
+  color: white;
+  box-shadow: 0 0 0 1.5px white;
+  border-radius: 50%;
+}
+.library p {
+  grid-column: 1 / -1;
+  padding: 24px;
+  text-align: center;
+  color: #68686d;
+}

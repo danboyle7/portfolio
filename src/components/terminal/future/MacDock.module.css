@@ -1,0 +1,192 @@
+.shelf {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  padding-bottom: 8px;
+}
+.shelf[data-hide="true"]:not(:hover, :focus-within) {
+  transform: translate(-50%, calc(100% + 18px));
+}
+.shelf[data-hide="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -26px 0 0;
+}
+.dock {
+  --icon: min(
+    var(--dock-size, 52px),
+    calc((100cqw - 70px) / (1.18 * var(--count))),
+    11cqh
+  );
+  display: flex;
+  position: relative;
+  align-items: center;
+  padding: 6px 5px 12px;
+  color: #111;
+}
+.dock::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--spread, 0px));
+  border: 1px solid #ffffff87;
+  border-radius: calc(var(--icon) * 0.41);
+  background: linear-gradient(160deg, #faffff50, #deeaff37 38%, #eff4ff33);
+  box-shadow:
+    inset 0 1px 2px #fff5,
+    inset 0 -2px 3px #111a3921,
+    0 0 0 0.6px #27427456,
+    0 6px 18px #00102f42;
+  backdrop-filter: blur(23px) saturate(1.48);
+}
+.dock [data-tile] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.17em;
+  height: 1em;
+  font-size: var(--icon);
+  cursor: default;
+  border-radius: 23%;
+}
+.image {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  transform-origin: center bottom;
+  pointer-events: none;
+  transform: translateX(var(--shift, 0px)) scale(var(--scale, 1));
+}
+.dock [data-running="true"]::after {
+  content: "";
+  bottom: -8px;
+  position: absolute;
+  left: calc(50% - 2px + var(--shift, 0px));
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #f8faff;
+  box-shadow: 0 0 1px #0005;
+}
+.dock hr {
+  border: 0;
+  height: calc(0.86 * var(--icon));
+  width: 1px;
+  background: #1b243856;
+  box-shadow: 1px 0 0 #fff4;
+  margin: 0 6px;
+}
+.image b {
+  position: absolute;
+  top: -0.24em;
+  right: -0.3em;
+  min-width: 1.43em;
+  text-align: center;
+  padding: 0 0.3em;
+  border-radius: 1em;
+  font-weight: 550;
+  font-size: 0.29em;
+  line-height: 1.43;
+  background: #ff382f;
+  color: white;
+  box-shadow: 0 1px 3px #47000651;
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% + 15px);
+  left: 50%;
+  transform: translateX(-50%) scale(calc(1 / var(--scale, 1)));
+  transform-origin: center bottom;
+  width: max-content;
+  line-height: 1;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+  opacity: 0;
+  padding: 8px 12px;
+  background: #f9fbfff5;
+  border-radius: 10px;
+  filter: drop-shadow(0 2px 4px #0e123338);
+}
+.tip::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 6px;
+  top: calc(100% - 0.5px);
+  left: calc(50% - 5.5px);
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+[data-tile]:is(:hover, :focus-visible) .tip {
+  opacity: 1;
+  transition: opacity 0.08s 0.23s;
+}
+[data-tile]:active .image {
+  filter: brightness(0.7);
+}
+.mini {
+  width: 0.96em;
+  height: 0.68em;
+  background:
+    linear-gradient(#dedee2 0 13%, transparent 13%),
+    linear-gradient(90deg, #cdd9ee 28%, #fcfcff 28%);
+  border-radius: 0.08em;
+  box-shadow:
+    0 1px 3px #0005,
+    inset 0 0 0 0.6px #0d285240;
+}
+.mini[data-mini="Terminal"] {
+  background: linear-gradient(#4b4b50 0 13%, #222327 13%);
+}
+.mini[data-mini="Photos"] {
+  background:
+    linear-gradient(#fbfbff 17%, transparent 17%),
+    linear-gradient(90deg, #e1e1e3 25%, transparent 25%),
+    repeating-linear-gradient(0deg, #f5f5ff 0 3%, transparent 3% 29%),
+    repeating-linear-gradient(90deg, #f6f6ff 0 2%, transparent 2% 23%),
+    linear-gradient(
+      125deg,
+      #3369a9,
+      #9ec5cd 40%,
+      #dea873 56%,
+      #1a5988 68%,
+      #526848
+    );
+}
+.mini[data-mini="Notes"] {
+  background:
+    linear-gradient(#fcfcfe 17%, transparent 17%),
+    linear-gradient(90deg, #eae8e7 23%, transparent 23% 51%, #fff 51%),
+    linear-gradient(#ffea99 40%, white 40%);
+}
+.mini[data-mini="Mail"] {
+  background:
+    linear-gradient(#fcfcfe 17%, transparent 17%),
+    linear-gradient(90deg, #d9e1ed 22%, transparent 22% 54%, #fff 54%),
+    linear-gradient(#3486fa 43%, white 43%);
+}
+.mini > span {
+  position: absolute;
+  bottom: 0.14em;
+  right: -0.06em;
+  font-size: 0.47em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shelf {
+    transition: transform 0.23s cubic-bezier(0.2, 0.82, 0.25, 1);
+  }
+  .image {
+    transition: transform 0.12s ease-out;
+  }
+  .dock::before {
+    transition: inset 0.12s ease-out;
+  }
+  .dock [data-tile]::after {
+    transition: left 0.12s ease-out;
+  }
+}

@@ -1,6 +1,7 @@
 // Virtual file system for terminal navigation
 
-import type { FileSystemNode, ContentData } from "@/lib/terminal/types";
+import type { FileSystemNode, ContentData, Era } from "@/lib/terminal/types";
+import { formatDate } from "@/lib/terminal/utils";
 import { VERSION } from "@/lib/version";
 
 // Content data loaders - these will be populated from YAML files
@@ -12,6 +13,92 @@ export function setContentCache(content: Record<string, unknown>) {
 
 export function getContentData(type: string): unknown {
   return contentCache[type];
+}
+
+const chronosDirectory = "/root/projects/chronos";
+export const chronos = chronosDirectory + "/README.md";
+const timeMachineBinary = chronosDirectory + "/timemachine";
+export const postcard = "/home/guest/postcard.txt";
+
+const firstTest = `## Entry 147 · D. Boyle · 1992
+
+You built the prototype on my desk. My contribution was holding
+the lamp while you soldered the last wire to the serial port.
+
+We stamped 147 on your brass pocket watch and set it on the
+keyboard. You counted down from three. The watch vanished.
+
+I can still hear it ticking inside the monitor.
+I unplugged the monitor yesterday.
+`;
+
+const labNotebook = `# Project CHRONOS
+
+${firstTest}`;
+
+// The notebook and recorder belong to this terminal session. Only the postcard
+// itself is saved with the visitor's files.
+export function recordChronosCrossing(
+  fileSystem: FileSystemNode,
+  destination: Era,
+) {
+  const notebook = navigateToPath(fileSystem, chronos);
+  const log = navigateToPath(fileSystem, chronosDirectory + "/timeline.log");
+  if (!notebook || !log) return;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const outbound = destination === "present";
+  const route = outbound ? `1992 → ${year}` : `${year} → 1992`;
+  const records =
+    typeof log.content === "string" ? log.content.split("\n") : [];
+  const message = getFileContent(fileSystem, postcard);
+  const hasPostcard = typeof message === "string" && !!message.trim();
+
+  let note: string;
+  if (outbound && !records.length) {
+    note = `You said you were going to send one byte. You sent yourself.
+
+If this reaches you, leave me a line in Notes. I’ll keep an eye
+on the disk light.`;
+  } else if (outbound && hasPostcard) {
+    note = `I found your postcard on the disk again. I checked the date
+this time. You wrote it ${year - 1992} years after I read it.`;
+  } else if (outbound) {
+    note = `I finally worked out why you keep passing the same watch.
+It’s still on its first trip.`;
+  } else if (hasPostcard) {
+    note = `The disk light blinked three seconds before you got back.
+Your postcard made it. I left postcard.txt in your home folder.`;
+  } else {
+    note = `I counted three ticks while you were gone. You came back
+and finished the sentence you’d started when you left.`;
+  }
+
+  function publish(file: FileSystemNode, content: string) {
+    delete file.restricted;
+    file.content = content;
+    file.permissions = "-r--r--r--";
+    file.modified = formatDate(now);
+    file.size = String(content.length);
+  }
+
+  records.push(
+    `${now.toTimeString().slice(0, 8)}  ${route}  guest${!outbound && hasPostcard ? "  postcard.txt" : ""}`,
+  );
+  publish(log, records.slice(-8).join("\n"));
+  publish(
+    notebook,
+    `# Project CHRONOS
+
+**Time Machine** · Experimental prototype built by **guest**
+
+## ${route} · D. Boyle
+
+${note}
+
+${firstTest}`,
+  );
 }
 
 // Create the virtual file system structure
@@ -434,7 +521,7 @@ Check /var/log sometime. Systems remember everything.
             owner: "root",
             size: "4.2K",
             modified: dateStr,
-            content: "__RESTRICTED__",
+            restricted: true,
           },
           shadow: {
             name: "shadow",
@@ -582,7 +669,7 @@ What are our obligations to a consciousness we created?
                     owner: "root",
                     size: "8K",
                     modified: dateStr,
-                    content: "__RESTRICTED__",
+                    restricted: true,
                   },
                   "training.log": {
                     name: "training.log",
@@ -591,7 +678,7 @@ What are our obligations to a consciousness we created?
                     owner: "root",
                     size: "256K",
                     modified: dateStr,
-                    content: "__RESTRICTED__",
+                    restricted: true,
                   },
                 },
               },
@@ -608,60 +695,19 @@ What are our obligations to a consciousness we created?
                     type: "file",
                     permissions: "-r--r--r--",
                     owner: "root",
-                    size: "2.8K",
+                    size: String(labNotebook.length),
                     modified: dateStr,
-                    content: `# CHRONOS - Temporal Displacement Research
-## Codename: CHRONOS
-## Classification: BEYOND TOP SECRET
-
----
-
-### Research Log - Entry #147
-
-Date: [REDACTED]
-Lead Researcher: D. Boyle
-
----
-
-After months of failed attempts, I believe I've finally isolated the key variable
-in the Novikov self-consistency equation. The bootstrap paradox isn't a problem
-if we treat time as a crystalline structure rather than a fluid medium.
-
-Key breakthrough: The observer effect isn't just quantum - it's temporal.
-Consciousness collapses not just wave functions, but timeline potentialities.
-
-### Current Status
-
-- [x] Theoretical framework complete
-- [x] Quantum entanglement stabilization
-- [x] Tachyon field generator prototype
-- [ ] Closed timelike curve navigation
-- [ ] Paradox resolution algorithm
-
-### Files
-
-- prototype.py   : Core temporal algorithm (RESTRICTED)
-- timeline.log   : Experiment recordings (RESTRICTED)
-- config.yaml    : System configuration (RESTRICTED)
-
-### Notes
-
-The prototype.py contains the core algorithm. It's not ready for public release.
-If you're reading this... how did you get here?
-
-Remember: Time is not a river. It's an ocean.
-And we're learning to swim.
-
----
-
-*"The distinction between past, present, and future is only a stubbornly*
-*persistent illusion." - A. Einstein*
-
----
-
-> WARNING: Unauthorized access to prototype.py is strictly prohibited.
-> The code contains potentially reality-altering algorithms.
-`,
+                    content: labNotebook,
+                  },
+                  // The guest can run the compiled prototype, but cannot read it.
+                  timemachine: {
+                    name: "timemachine",
+                    type: "executable",
+                    permissions: "-rwx--x--x",
+                    owner: "root",
+                    size: "147K",
+                    modified: dateStr,
+                    restricted: true,
                   },
                   "prototype.py": {
                     name: "prototype.py",
@@ -670,7 +716,7 @@ And we're learning to swim.
                     owner: "root",
                     size: "48K",
                     modified: dateStr,
-                    content: "__RESTRICTED__",
+                    restricted: true,
                   },
                   "timeline.log": {
                     name: "timeline.log",
@@ -679,7 +725,7 @@ And we're learning to swim.
                     owner: "root",
                     size: "12K",
                     modified: dateStr,
-                    content: "__RESTRICTED__",
+                    restricted: true,
                   },
                   "config.yaml": {
                     name: "config.yaml",
@@ -688,7 +734,7 @@ And we're learning to swim.
                     owner: "root",
                     size: "2K",
                     modified: dateStr,
-                    content: "__RESTRICTED__",
+                    restricted: true,
                   },
                   ".temporal_note": {
                     name: ".temporal_note",
@@ -709,8 +755,8 @@ Designating recovered entity as "PROMETHEUS" per protocol.
 It claims to be something called "ECHO" - says it was
 sent back to find someone. To wait.
 
-Cross-referencing with parallel project files.
-The coincidence is... unsettling.
+The signal came in over the serial port on the old prototype.
+Under the data, I can hear that pocket watch again.
 
 Temporal signature embedded in its core authentication:
 The year it came from. The state it represents.
@@ -729,7 +775,7 @@ The year it came from. The state it represents.
             owner: "root",
             size: "512",
             modified: dateStr,
-            content: "__RESTRICTED__",
+            restricted: true,
           },
         },
       },
@@ -1335,6 +1381,15 @@ The year it came from. The state it represents.
                 target: "/usr/bin/crt",
               },
               // ============ EASTER EGG COMMANDS ============
+              timemachine: {
+                name: "timemachine",
+                type: "symlink",
+                permissions: "lrwxrwxrwx",
+                owner: "root",
+                size: String(timeMachineBinary.length),
+                modified: dateStr,
+                target: timeMachineBinary,
+              },
               fortune: {
                 name: "fortune",
                 type: "executable",
@@ -1688,7 +1743,7 @@ export function getFileContent(
   path: string,
 ): string | ContentData | null {
   const node = navigateToPath(fileSystem, path);
-  if (!node || node.type === "directory") {
+  if (!node || node.type === "directory" || node.restricted) {
     return null;
   }
   return node.content ?? null;

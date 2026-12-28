@@ -43,7 +43,7 @@ export interface CommandResult {
   clearScreen?: boolean;
   changeDirectory?: string;
   triggerEffect?:
-    | "timetravel"
+    | "timemachine"
     | "matrix"
     | "glitch"
     | "reboot"
@@ -90,6 +90,7 @@ export interface FileSystemNode {
   owner: string;
   size: string;
   modified: string;
+  restricted?: boolean;
   content?: string | ContentData;
   children?: Record<string, FileSystemNode>;
   target?: string; // For symlinks

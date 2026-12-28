@@ -63,7 +63,7 @@ export type BuildDesk = (
   signal: AbortSignal,
 ) => Hardware;
 
-function disposeObjects(scene: THREE.Scene) {
+export function disposeObjects(scene: THREE.Scene) {
   const resources = new Set<
     THREE.Material | THREE.BufferGeometry | THREE.Texture
   >();

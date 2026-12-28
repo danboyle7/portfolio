@@ -4,7 +4,11 @@ import type {
   FileSystemNode,
 } from "@/lib/terminal/types";
 import { createLine, resolvePath } from "@/lib/terminal/utils";
-import { navigateToPath } from "@/lib/terminal/file-system";
+import {
+  getFilename,
+  getParentPath,
+  navigateToPath,
+} from "@/lib/terminal/file-system";
 
 export const lsCommand: Command = {
   name: "ls",
@@ -15,14 +19,14 @@ export const lsCommand: Command = {
     // Parse flags
     let showHidden = false;
     let longFormat = false;
-    let targetPath = context.currentPath;
+    let target: string | undefined;
 
     for (const arg of args) {
       if (arg.startsWith("-")) {
         if (arg.includes("a")) showHidden = true;
         if (arg.includes("l")) longFormat = true;
       } else {
-        targetPath = resolvePath(context.currentPath, arg);
+        target = arg;
       }
     }
 
@@ -31,7 +35,19 @@ export const lsCommand: Command = {
       longFormat = true;
     }
 
-    const node = navigateToPath(context.fileSystem, targetPath);
+    const targetPath = resolvePath(context.currentPath, target ?? ".");
+    // An explicit long listing describes the link itself. Keep following
+    // directory links when listing their contents (ls -l, ls -l path/).
+    const inspectLink =
+      longFormat &&
+      target &&
+      !target.endsWith("/") &&
+      ![".", ".."].includes(getFilename(target)) &&
+      targetPath !== "/";
+    const node = inspectLink
+      ? navigateToPath(context.fileSystem, getParentPath(targetPath))
+          ?.children?.[getFilename(targetPath)]
+      : navigateToPath(context.fileSystem, targetPath);
 
     if (!node) {
       return {

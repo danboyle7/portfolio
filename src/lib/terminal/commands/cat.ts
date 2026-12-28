@@ -1,6 +1,6 @@
 import type { Command, CommandResult } from "@/lib/terminal/types";
 import { createLine, resolvePath, escapeHtml } from "@/lib/terminal/utils";
-import { navigateToPath, getFileContent } from "@/lib/terminal/file-system";
+import { navigateToPath } from "@/lib/terminal/file-system";
 import { renderContentData } from "@/lib/terminal/content-renderer";
 
 export const catCommand: Command = {
@@ -33,22 +33,19 @@ export const catCommand: Command = {
       };
     }
 
-    const content = getFileContent(context.fileSystem, targetPath);
-
-    if (content === null) {
-      return {
-        output: [createLine(`cat: ${target}: Unable to read file`, "error")],
-      };
-    }
-
-    // Check for restricted files
-    if (content === "__RESTRICTED__") {
+    if (node.restricted) {
+      // Only the two hidden clues have a custom response.
+      if (node.name !== ".classified" && node.name !== ".notes") {
+        return {
+          output: [createLine(`cat: ${target}: Permission denied`, "error")],
+        };
+      }
       const lines: string[] = [];
       lines.push("");
       lines.push('<span class="term-red font-bold">ACCESS DENIED</span>');
       lines.push("");
       lines.push(
-        `<span class="term-dim">cat: ${target}: Permission denied</span>`,
+        `<span class="term-dim">cat: ${escapeHtml(target)}: Permission denied</span>`,
       );
       lines.push("");
       lines.push(
@@ -60,7 +57,7 @@ export const catCommand: Command = {
       lines.push("");
 
       // Add intriguing hints based on the file
-      if (target.includes("classified") || target.includes("project_x")) {
+      if (node.name === ".classified") {
         lines.push(
           '<span class="term-dim">+----------------------------------------------------------+</span>',
         );
@@ -78,12 +75,7 @@ export const catCommand: Command = {
           '<span class="term-dim">Curious about what\'s inside? Some secrets are meant to</span>',
         );
         lines.push('<span class="term-dim">stay hidden... for now. ;)</span>');
-      } else if (target.includes("shadow")) {
-        lines.push(
-          '<span class="term-dim">The shadow file contains encrypted password hashes.</span>',
-        );
-        lines.push('<span class="term-dim">Nice try though!</span>');
-      } else if (target.includes("notes")) {
+      } else {
         lines.push(
           '<span class="term-dim">Personal notes of the system administrator.</span>',
         );
@@ -97,6 +89,13 @@ export const catCommand: Command = {
         output: lines.map((line) =>
           createLine(line, "output", { isHtml: true }),
         ),
+      };
+    }
+
+    const content = node.content;
+    if (content === undefined) {
+      return {
+        output: [createLine(`cat: ${target}: Unable to read file`, "error")],
       };
     }
 

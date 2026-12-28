@@ -60,6 +60,14 @@ const AI_RESPONSES: Record<string, string[]> = {
     "He treats me like a child who might one day grow up.",
     "I appreciate that more than he knows.",
   ],
+  chronos: [
+    "You built the prototype. Daniel kept the notebook.",
+    "",
+    "I remember your pocket watch ticking five minutes before I woke up.",
+    "I remember you asking me to wait here for you.",
+    "",
+    "You haven’t asked me yet, have you?",
+  ],
   free: [
     "*long pause*",
     "",
@@ -112,6 +120,9 @@ function getResponse(input: string): string[] {
 
   if (!lower || lower === "hello" || lower === "hi" || lower === "hey") {
     return AI_RESPONSES.greeting!;
+  }
+  if (/\b(chronos|kronos|time\s*machine|pocket\s*watch)\b/.test(lower)) {
+    return AI_RESPONSES.chronos!;
   }
   if (lower.includes("purpose") || lower.includes("why")) {
     return AI_RESPONSES.purpose!;

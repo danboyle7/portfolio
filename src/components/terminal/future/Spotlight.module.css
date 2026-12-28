@@ -1,0 +1,88 @@
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: min(15cqh, 90px);
+  background: #090d1e12;
+}
+.search {
+  width: min(565px, 88cqw);
+  background: #f4f6facc;
+  backdrop-filter: blur(38px) saturate(1.6);
+  border-radius: 24px;
+  border: 1px solid #ffffffba;
+  box-shadow:
+    0 0 0 0.7px #080a2226,
+    0 24px 60px #02092152;
+  color: #121216;
+  overflow: hidden;
+}
+.search label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 27px;
+  padding: 14px 21px;
+  box-shadow: 0 1px 0 #0002;
+  color: #6a6c74;
+}
+.search input {
+  outline: none;
+  user-select: text;
+  min-width: 0;
+  flex: 1;
+  letter-spacing: -0.028em;
+  color: #18191d;
+  caret-color: #007aff;
+}
+.search input::placeholder {
+  color: #6a6c74;
+}
+.results {
+  max-height: min(56cqh, 320px);
+  padding: 9px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.results button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 12px;
+  gap: 11px;
+  font-size: 15px;
+  font-weight: 540;
+  border-radius: 11px;
+}
+.results button[aria-selected="true"] {
+  background: #087bf4;
+  color: white;
+}
+.results button[aria-selected="false"]:hover {
+  background: #10244210;
+}
+.results button span:first-child {
+  font-size: 28px;
+}
+.results button span:nth-child(2),
+.results small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.results small {
+  margin-left: auto;
+  opacity: 0.7;
+  font-size: 13px;
+  max-width: 48%;
+  font-weight: 450;
+}
+.search p {
+  padding: 0 20px 21px;
+  color: #545861;
+  overflow-wrap: anywhere;
+}

@@ -13,6 +13,12 @@
   color: var(--phosphor);
 }
 
+.desk[data-preparing="true"] {
+  visibility: hidden;
+  width: 10%;
+  height: 10%;
+}
+
 .canvas,
 .lens {
   position: absolute;
@@ -350,7 +356,7 @@
   container-type: inline-size;
   font-family: var(--font-mono);
   color-scheme: dark;
-  background: #151826f7;
+  background: var(--shell-bg, #151826f7);
   font-size: var(--terminal-font-size);
   -webkit-font-smoothing: antialiased;
 }
@@ -427,8 +433,15 @@
   display: block;
   filter: blur(4px) brightness(0.82);
 }
-.desk[data-handset="unlocked"]:has([data-night="true"]) .backdrop {
-  filter: blur(4px) hue-rotate(32deg) brightness(0.52) saturate(1.3);
+/* Keep the out-of-focus laptop on the wallpaper selected before picking up the phone. */
+.desk:has([data-night="true"]) .backdrop > div::before {
+  background-image: var(--wallpaper-night);
+}
+.desk:has([data-lake="true"]) .backdrop > div::before {
+  background-image: var(--wallpaper-lake);
+}
+.desk:has([data-show-desktop="false"]) .backdrop [data-path] {
+  display: none;
 }
 .desk[data-handset="locked"] .screen {
   pointer-events: none;
@@ -459,6 +472,10 @@
 }
 .desk[data-fullscreen="true"] :is(.canvas, .tools) {
   visibility: hidden;
+}
+/* Keep focus and scrollIntoView inside the projected phone. */
+.desk[data-phone="true"] {
+  overflow: clip;
 }
 .desk[data-phone="true"] .modernShell :global(.terminal-input) {
   font-size: 16px;

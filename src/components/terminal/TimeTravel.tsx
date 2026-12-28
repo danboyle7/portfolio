@@ -3,8 +3,35 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Era } from "@/lib/terminal/types";
 import type { DeskHandle } from "./ComputerBackground";
-import dust from "./travel/dust.webp";
+import type { Flight } from "./travel/flight";
 import styles from "./TimeTravel.module.css";
+
+const pullback = 1.94;
+
+// Pin the first scan line to the display, even when the desk is panned.
+// Collapse the live UI into it while the camera closes in on the glass.
+function enterDisplay(display: HTMLElement, layer: HTMLCanvasElement) {
+  const bounds = display.getBoundingClientRect();
+  const x = bounds.left + (bounds.width - innerWidth) / 2;
+  const y = bounds.top + (bounds.height - innerHeight) / 2;
+  return [
+    layer.animate(
+      [
+        { transform: `translate(${x}px,${y}px) scale(.65)` },
+        { transform: "none" },
+      ],
+      { duration: 635, easing: "ease-in-out" },
+    ),
+    display.animate(
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(.92,.64)", offset: 0.54 },
+        { transform: "scale(.22,.008)", filter: "brightness(2.6)" },
+      ],
+      { duration: 475, easing: "ease-in", fill: "forwards" },
+    ),
+  ];
+}
 
 interface TravelProps {
   destination: Era;
@@ -23,34 +50,37 @@ export function TimeTravel({
 }: TravelProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const skip = useRef(false);
-  const route = useRef<{
-    paint: (seconds: number) => void;
-    duration: number;
-  } | null>(null);
+  const route = useRef<Flight | null>(null);
   const forward = destination === "present";
 
   // Use the three beats in the terminal to fetch the artwork. The ordinary
   // portfolio and reduced-motion path never have to load these scenes.
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let active = true;
-    const texture = new Image();
-    texture.src = dust.src;
+    const controller = new AbortController();
+    const { signal } = controller;
     void import("./travel/flight")
-      .then(({ flight, duration }) => {
-        if (!active || !canvas.current) return;
-        const paint = flight(canvas.current, texture);
-        if (paint) route.current = { paint, duration };
+      .then(({ flight }) => {
+        if (!signal.aborted && canvas.current)
+          return flight(canvas.current, forward, signal);
       })
-      .catch(() => {
-        // A failed chunk load still takes the visitor to the other desk.
-        skip.current = true;
+      .then((path) => {
+        if (!path) return;
+        if (signal.aborted) path.dispose();
+        else route.current = path;
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted) {
+          console.warn("Unable to prepare the wormhole", error);
+          skip.current = true;
+        }
       });
     return () => {
-      active = false;
+      controller.abort();
+      route.current?.dispose();
       route.current = null;
     };
-  }, []);
+  }, [forward]);
 
   useEffect(() => {
     if (counting) return;
@@ -58,33 +88,28 @@ export function TimeTravel({
     const layer = canvas.current!;
     const path = route.current;
     const duration = path?.duration ?? 0;
+    const display = desk.current?.display;
+    const entry =
+      path && !reduced.matches && display && typeof layer.animate === "function"
+        ? enterDisplay(display, layer)
+        : [];
     let frame = 0;
-    let surge: Animation | undefined;
     let crossed = false;
     let elapsed = 0;
     let last = performance.now();
     function tick(now: number) {
       const instant = reduced.matches || skip.current || !path;
       const arrived = desk.current?.modern === forward && desk.current.ready;
-      elapsed += Math.max(0, Math.min(150, now - last)) / 1000;
+      // Keep the camera on the bend through a long frame or a tab suspension.
+      elapsed += Math.max(0, Math.min(60, now - last)) / 1000;
       last = now;
       // Change desks inside the first fully opaque stretch of space. Hold
-      // the final tear open if the new desk is still building behind it.
-      if (!instant && !arrived) elapsed = Math.min(elapsed, duration - 1);
-      // Start a compositor-driven push before the desk swap. This keeps us
-      // moving through the dust while the main thread builds the new meshes.
-      if (!instant && !surge && elapsed >= 0.78 && layer.animate) {
-        surge = layer.animate(
-          [
-            { transform: "scale(1)" },
-            { transform: "scale(1.19)", offset: 0.38 },
-            { transform: "scale(1)" },
-          ],
-          { duration: 1450, easing: "ease-in-out" },
-        );
-      }
+      // the glass intact until the new desk is ready behind it.
+      if (!instant && !arrived)
+        elapsed = Math.min(elapsed, duration - pullback);
       if (!crossed && (instant || elapsed >= 1)) {
         crossed = true;
+        for (const animation of entry) animation.cancel();
         onCross(destination);
       }
       if (instant || elapsed >= duration) {
@@ -95,12 +120,12 @@ export function TimeTravel({
         }
         layer.style.background = "#05081e";
       } else {
-        const approach = Math.min(1, elapsed, duration - elapsed);
+        const approach = Math.min(1, elapsed, (duration - elapsed) / pullback);
         desk.current?.fly(approach * approach * (3 - 2 * approach));
         try {
-          path.paint(forward ? elapsed : duration - elapsed);
+          path.paint(elapsed);
         } catch (error) {
-          // Low-memory devices can refuse an offscreen canvas mid-flight.
+          // Losing the graphics context must not interrupt the desk swap.
           console.warn("Skipping the remaining flight", error);
           skip.current = true;
         }
@@ -117,7 +142,7 @@ export function TimeTravel({
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
-      surge?.cancel();
+      for (const animation of entry) animation.cancel();
       window.removeEventListener("keydown", keydown);
     };
   }, [counting, forward, desk, destination, onCross, onFinish]);
@@ -129,8 +154,8 @@ export function TimeTravel({
         role="img"
         aria-label={
           forward
-            ? "A wormhole opens onto a prehistoric valley, a steam railway and a city beneath a ringed planet."
-            : "The wormhole rewinds the city, the steam railway and the prehistoric valley."
+            ? "Green circuitry melts into stardust along a winding wormhole. A flash splits the glass to reveal the present."
+            : "The green tunnel fills with stardust as a watch winds backwards. The glass opens onto the old desk."
         }
       />
       <button

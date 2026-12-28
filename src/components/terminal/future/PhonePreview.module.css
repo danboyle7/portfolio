@@ -1,0 +1,151 @@
+.frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 402 / 874;
+  border-radius: 15.4% / 7.1%;
+  box-shadow:
+    0 0 0 0.5px #0002,
+    0 3px 8px #11143218;
+}
+.screen {
+  container-type: size;
+  --icon-size: 63px;
+  --inset: 15px;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 402px;
+  height: 874px;
+  transform: scale(var(--scale));
+  transform-origin: top left;
+  display: grid;
+  grid-template-rows: 58px minmax(0, 1fr) 31px;
+  isolation: isolate;
+  pointer-events: none;
+  background: #373bd3 center / cover;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.screen[data-custom="true"]::before {
+  background: linear-gradient(#0002, #0005);
+}
+.screen[data-photo="true"]::before {
+  background: linear-gradient(#13111b55, #16070c88);
+}
+.screen[data-lock="true"]::before {
+  background: linear-gradient(
+    var(--shade, #0a061a40),
+    transparent 38%,
+    transparent 65%,
+    #04051bb0
+  );
+}
+.screen:is([data-photo="true"], [data-custom="true"]) {
+  --shade: #0a061ac9;
+}
+.screen[data-lock="true"] > div:first-child time {
+  font-size: 15px;
+}
+.home,
+.lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lock {
+  font-size: 24px;
+  font-weight: 560;
+  padding-top: 5px;
+}
+.lock > span {
+  margin-bottom: 9px;
+}
+.lock b {
+  font-size: 112px;
+  line-height: 1;
+  font-weight: 620;
+  letter-spacing: -0.045em;
+}
+.activity,
+.actions {
+  display: flex;
+  align-items: center;
+}
+.activity {
+  width: 360px;
+  height: 92px;
+  margin-top: auto;
+  border-radius: 60px;
+  background: #07092590;
+  border: 1.5px solid #ffffff42;
+  padding: 0 16px 0 26px;
+  gap: 13px;
+}
+.activity > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity time {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.activity[data-timer="true"] {
+  background: #0b0b11ee;
+}
+.activity[data-timer="true"] time {
+  color: #ffae3f;
+  font-weight: 600;
+}
+.activity i,
+.actions i {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff40;
+  flex: none;
+}
+.actions {
+  justify-content: space-between;
+  width: 324px;
+  margin: 34px 0 14px;
+}
+.actions i {
+  width: 60px;
+  height: 60px;
+  background: #07092577;
+  border: 1.5px solid #ffffff50;
+}
+.actions i[data-on="true"] {
+  background: #fff;
+  color: #12121c;
+}
+.actions i::before,
+.activity i::before {
+  content: "";
+  width: 29px;
+  height: 29px;
+  background: currentColor;
+  mask: url(../scene/iphone-symbols.webp) calc(300% / 7) 0 / 800% 100%;
+}
+.activity i::before {
+  width: 23px;
+  height: 23px;
+  mask-position: calc(600% / 7) 0;
+}
+.activity i[data-running="true"] {
+  background: #ff95004a;
+}
+.activity i[data-running="true"]::before {
+  mask-position: 100% 0;
+}
+.actions i:last-child::before {
+  mask-position: calc(400% / 7) 0;
+}

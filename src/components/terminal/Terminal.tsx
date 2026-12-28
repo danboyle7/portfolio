@@ -2,9 +2,12 @@
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import type { Era, TerminalLine, TerminalState } from "@/lib/terminal/types";
-import { createFileSystem, navigateToPath } from "@/lib/terminal/file-system";
+import {
+  createFileSystem,
+  recordChronosCrossing,
+} from "@/lib/terminal/file-system";
 import { executeCommand } from "@/lib/terminal/commands";
-import { createLine, generateId, resolvePath } from "@/lib/terminal/utils";
+import { createLine, generateId } from "@/lib/terminal/utils";
 import { initializeContent } from "@/lib/terminal/content-loader";
 import { TerminalInput } from "./TerminalInput";
 import { TerminalOutput, CommandLine } from "./TerminalOutput";
@@ -139,23 +142,27 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
     return () => window.clearTimeout(timer);
   }, [trip]);
 
-  const crossTimeline = useCallback((next: Era) => {
-    const shell = next === "present" ? "zsh" : "bash";
-    setDevice(undefined);
-    setEra(next);
-    setEnv((prev) => ({
-      ...prev,
-      HOSTNAME:
-        next === "present"
-          ? phoneViewport()
-            ? "iPhone"
-            : "MacBook"
-          : HOSTNAME,
-      SHELL: "/bin/" + shell,
-      "0": shell,
-      "?": "0",
-    }));
-  }, []);
+  const crossTimeline = useCallback(
+    (next: Era) => {
+      recordChronosCrossing(fileSystem, next);
+      const shell = next === "present" ? "zsh" : "bash";
+      setDevice(undefined);
+      setEra(next);
+      setEnv((prev) => ({
+        ...prev,
+        HOSTNAME:
+          next === "present"
+            ? phoneViewport()
+              ? "iPhone"
+              : "MacBook"
+            : HOSTNAME,
+        SHELL: "/bin/" + shell,
+        "0": shell,
+        "?": "0",
+      }));
+    },
+    [fileSystem],
+  );
   const finishTravel = useCallback(() => setTrip(null), []);
 
   const handleBootComplete = useCallback(() => {
@@ -239,52 +246,12 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         return;
       }
 
-      // Map executable names to commands
-      const execMap: Record<string, string> = {
-        send_message: "message",
-        timeline: "experience --timeline",
-        fortune: "fortune",
-        snake: "snake",
-        cowsay: "cowsay",
-      };
-
-      // Handle ./command syntax for executables in current directory
-      let actualCommand = trimmedCommand;
-      if (trimmedCommand.startsWith("./")) {
-        const parts = trimmedCommand.slice(2).split(" ");
-        const execName = parts[0];
-        const execArgs = parts.slice(1).join(" ");
-        const execPath = resolvePath(state.currentPath, execName ?? "");
-        const node = navigateToPath(fileSystem, execPath);
-
-        if (node?.type === "executable") {
-          const mappedCmd = execMap[execName ?? ""];
-          if (mappedCmd) {
-            actualCommand = execArgs ? `${mappedCmd} ${execArgs}` : mappedCmd;
-          }
-        }
-      } else {
-        // Check if command matches an executable in current directory
-        const parts = trimmedCommand.split(" ");
-        const cmdName = parts[0];
-        const cmdArgs = parts.slice(1).join(" ");
-        const execPath = resolvePath(state.currentPath, cmdName ?? "");
-        const node = navigateToPath(fileSystem, execPath);
-
-        if (node?.type === "executable") {
-          const mappedCmd = execMap[cmdName ?? ""];
-          if (mappedCmd) {
-            actualCommand = cmdArgs ? `${mappedCmd} ${cmdArgs}` : mappedCmd;
-          }
-        }
-      }
-
       // Add to command history (store original command for display)
       let newCommandHistory = [...state.commandHistory, trimmedCommand];
 
       // Check for variable assignment (VAR=value or export VAR=value)
-      const exportMatch = /^export\s+(\w+)=(.*)$/.exec(actualCommand);
-      const assignMatch = /^(\w+)=(.*)$/.exec(actualCommand);
+      const exportMatch = /^export\s+(\w+)=(.*)$/.exec(trimmedCommand);
+      const assignMatch = /^(\w+)=(.*)$/.exec(trimmedCommand);
 
       if (exportMatch ?? assignMatch) {
         const [, varName, varValue] = (exportMatch ?? assignMatch)!;
@@ -304,7 +271,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       }
 
       // Check for unset command
-      const unsetMatch = /^unset\s+(\w+)$/.exec(actualCommand);
+      const unsetMatch = /^unset\s+(\w+)$/.exec(trimmedCommand);
       if (unsetMatch) {
         const [, varName] = unsetMatch;
         setEnv((prev) => {
@@ -338,7 +305,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
         mobile,
       };
 
-      const result = await executeCommand(actualCommand, context);
+      const result = await executeCommand(trimmedCommand, context);
 
       // Update $? based on command result (0 for success, 1 for error)
       const exitCode = result.output.some((line) => line.type === "error")
@@ -349,7 +316,7 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
       // Handle effects
       if (result.triggerEffect) {
         switch (result.triggerEffect) {
-          case "timetravel":
+          case "timemachine":
             // Echo only a typed command, without adding the secret to recall
             // or printing it when the user launches Time Machine from the UI.
             setTrip({
@@ -863,6 +830,20 @@ export function Terminal({ onBackToSplash }: TerminalProps) {
           terminalSurface
         )}
       </ComputerBackground>
+      {/* Warm the destination at thumbnail size during the countdown. React
+          keeps its canvas when this key becomes the live desk. */}
+      {departing && (
+        <ComputerBackground
+          key={trip.destination}
+          modern={!modern}
+          compact={!modern && compact}
+          view="desk"
+          onView={setDevice}
+          traveling
+          preparing
+          busy
+        />
+      )}
       {trip && trip.beat < countdown.length && (
         <span className="sr-only" role="status">
           {countdown[trip.beat]}

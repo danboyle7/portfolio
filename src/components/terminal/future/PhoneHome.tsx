@@ -1,22 +1,43 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { getContentData } from "@/lib/terminal/file-system";
+import { timeMachineCommand } from "@/lib/terminal/commands/easter-eggs/timemachine";
+import { chronos, getContentData } from "@/lib/terminal/file-system";
 import type { ContactInfo } from "@/lib/terminal/types";
 import type { App } from "./DesktopWindow";
 import { DesktopIcon, MacSymbol, PhoneIcon } from "./DesktopIcons";
-import { chronos, home, projects } from "./Finder";
-import { focusDuration, secondsLeft } from "./phoneState";
+import { home, projects } from "./Finder";
+import { phoneTime, timerText } from "./phoneState";
+import { PhoneGlyph } from "./PhoneGlyph";
 import type { PhoneControls } from "./phone";
+import type { SettingsDestination } from "./PhoneSettings";
+import type { MailRequest } from "./phoneMailData";
 import styles from "./PhoneHome.module.css";
 
+const PhoneHelp = lazy(() =>
+  import("./PhoneHelp").then((m) => ({ default: m.PhoneHelp })),
+);
+const PhoneSettings = lazy(() =>
+  import("./PhoneSettings").then((m) => ({ default: m.PhoneSettings })),
+);
+const PhoneClock = lazy(() =>
+  import("./PhoneClock").then((m) => ({ default: m.PhoneClock })),
+);
+const PhoneMail = lazy(() =>
+  import("./PhoneMail").then((m) => ({ default: m.PhoneMail })),
+);
+const PhonePhotos = lazy(() =>
+  import("./PhonePhotos").then((m) => ({ default: m.PhonePhotos })),
+);
+
 export type PhoneApp =
-  | App
+  | Exclude<App, "System Settings">
   | "Clock"
-  | "Photos"
   | "Contacts"
   | "Shortcuts"
   | "Settings"
@@ -25,6 +46,7 @@ export type PhoneApp =
 
 interface PhoneProps {
   controls: PhoneControls;
+  canSwitch: boolean;
   active?: PhoneApp;
   onSelect: (app: PhoneApp) => void;
   onBrowse: (path: string) => void;
@@ -33,9 +55,7 @@ interface PhoneProps {
   onHome: () => void;
 }
 
-const digits = (value: number) => String(value).padStart(2, "0");
-
-function AnalogClock({ now }: { now: Date }) {
+export function AnalogClock({ now }: { now: Date }) {
   const seconds = now.getSeconds();
   const minutes = now.getMinutes() + seconds / 60;
   return (
@@ -192,6 +212,7 @@ function Search({ apps }: { apps: Shortcut[] }) {
 
 export function PhoneHome({
   controls,
+  canSwitch,
   active,
   onSelect,
   onBrowse,
@@ -200,10 +221,28 @@ export function PhoneHome({
   onHelp,
 }: PhoneProps) {
   const { state, desk } = controls;
-  const { until, photo, flashlight } = useSyncExternalStore(
+  const { until, timer, photo, wallpaper, preferences } = useSyncExternalStore(
     state.subscribe,
     state.getSnapshot,
   );
+  const [mailRequest, setMailRequest] = useState<MailRequest>();
+  const [settings, setSettings] = useState<{
+    page?: SettingsDestination;
+    key: number;
+  }>({ key: 0 });
+  function openSettings(page?: SettingsDestination) {
+    setSettings((previous) => ({ page, key: previous.key + 1 }));
+    onSelect("Settings");
+  }
+  const [showTimer, setShowTimer] = useState(false);
+  function openClock(timers = false) {
+    setShowTimer(timers || !!timer);
+    onSelect("Clock");
+  }
+  function openMail(request?: MailRequest) {
+    setMailRequest(request);
+    onSelect("Mail");
+  }
   const [time, setTime] = useState(Date.now);
   useEffect(() => {
     // Only the clock face and live countdown need second-by-second updates.
@@ -215,9 +254,6 @@ export function PhoneHome({
     return () => clearTimeout(timer);
   }, [time, active, until]);
   const date = new Date(time);
-  const remaining = until ? secondsLeft(until, time) : focusDuration;
-  const countdown =
-    digits(Math.floor(remaining / 60)) + ":" + digits(remaining % 60);
   const contact = getContentData("contact") as ContactInfo | undefined;
   const shortcuts = [
     { name: "Projects", path: projects },
@@ -252,13 +288,12 @@ export function PhoneHome({
     {
       name: "Mail",
       icon: <PhoneIcon name="mail" />,
-      href: contact?.email ? "mailto:" + contact.email : undefined,
-      open: () => onSelect("Contacts"),
+      open: () => openMail(),
     },
     {
       name: "Settings",
       icon: <PhoneIcon name="settings" />,
-      open: () => onSelect("Settings"),
+      open: () => openSettings(),
     },
     desk
       ? { name: "Desk View", icon: <PhoneIcon name="desk" />, open: desk }
@@ -270,7 +305,7 @@ export function PhoneHome({
     {
       name: "Time Machine",
       icon: <DesktopIcon name="timeMachine" />,
-      open: () => onRun("timetravel"),
+      open: () => onRun(timeMachineCommand.name),
     },
   ];
   const dock: Shortcut[] = [
@@ -298,251 +333,270 @@ export function PhoneHome({
 
   const shared =
     active === "Terminal" || active === "Finder" || active === "Notes";
-  const dark =
-    !active ||
-    active === "Terminal" ||
-    active === "Clock" ||
-    active === "Photos";
+  const dark = !active || active === "Terminal" || active === "Clock";
   return (
-    <div
-      className={styles.phone}
-      data-dark={dark}
-      data-app={active}
-      data-memory={photo}
-    >
-      <div className={styles.status}>
-        <time>
-          {date.getHours() % 12 || 12}:{digits(date.getMinutes())}
-        </time>
-        <button
-          className={styles.island}
-          onClick={() => onSelect("Clock")}
-          disabled={!!active}
-          aria-label="Focus timer"
-        >
-          {until ? (
-            <>
-              <i />
-              {countdown}
-            </>
-          ) : (
-            <span />
-          )}
-        </button>
-        <span className={styles.signal} aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-      </div>
-      {!active && (
-        <div className={styles.home} aria-label="Home Screen" role="group">
-          <div className={styles.grid}>
-            <button className={styles.widget} onClick={() => onSelect("Clock")}>
-              <AnalogClock now={date} />
-              <span>Clock</span>
-            </button>
-            <button
-              className={styles.widget}
-              onClick={() => onSelect("Photos")}
-            >
-              <span className={styles.memory} aria-hidden>
-                <span>On this day</span>
-                <strong>1992</strong>
-              </span>
-              <span>Photos</span>
-            </button>
-            {apps.map((item) => (
-              <Launch item={item} key={item.name} />
-            ))}
-          </div>
+    <>
+      <div
+        inert={!!controls.closeHelp}
+        className={styles.phone}
+        data-dark={dark}
+        data-app={active}
+        data-memory={photo}
+        data-warm={preferences.nightShift}
+        style={
+          !active && wallpaper
+            ? {
+                background: `linear-gradient(#0002, #0005), url("${wallpaper}") center/cover`,
+              }
+            : undefined
+        }
+      >
+        <div className={styles.status}>
+          <time>{phoneTime(date, preferences.hour24)}</time>
           <button
-            className={styles.spotlight}
-            onClick={() => onSelect("Search")}
+            className={styles.island}
+            onClick={() => openClock(true)}
+            disabled={!!active}
+            aria-hidden={!!active}
+            aria-label="Timers"
+            data-long={timer && timer.duration >= 3600}
           >
-            <MacSymbol name="search" />
-            Search
+            {timer ? (
+              <>
+                <i />
+                {timerText(timer, time)}
+              </>
+            ) : (
+              <span />
+            )}
           </button>
-          <div className={styles.dock} role="group" aria-label="Dock">
-            {dock.map((item) => (
-              <Launch key={item.name} item={item} label={false} />
-            ))}
-          </div>
+          <span className={styles.signal} aria-hidden>
+            {preferences.airplane ? (
+              <PhoneGlyph name="airplane" size={16} />
+            ) : (
+              <i />
+            )}
+            {preferences.wifi ? (
+              <i className={styles.wifi} />
+            ) : (
+              !preferences.airplane && preferences.cellular && <b>5G</b>
+            )}
+            <i className={styles.battery} />
+          </span>
         </div>
-      )}
-      {active && !shared && (
-        <section className={styles.app} aria-label={active}>
-          <header>
-            <button onClick={onHome}>
-              <MacSymbol name="back" />
-              Home
+        {!active && (
+          <div className={styles.home} aria-label="Home Screen" role="group">
+            <div className={styles.grid}>
+              <button className={styles.widget} onClick={() => openClock()}>
+                <AnalogClock now={date} />
+                <span>Clock</span>
+              </button>
+              <button
+                className={styles.widget}
+                onClick={() => onSelect("Photos")}
+              >
+                <span className={styles.memory} aria-hidden>
+                  <span>On this day</span>
+                  <strong>1992</strong>
+                </span>
+                <span>Photos</span>
+              </button>
+              {apps.map((item) => (
+                <Launch item={item} key={item.name} />
+              ))}
+            </div>
+            <button
+              className={styles.spotlight}
+              onClick={() => onSelect("Search")}
+            >
+              <MacSymbol name="search" />
+              Search
             </button>
-            {active !== "Settings" && <strong>{active}</strong>}
-          </header>
-          <div className={styles.body}>
-            {active === "Clock" && (
-              <div className={styles.timer}>
-                <h1>Focus</h1>
-                <div
-                  style={{
-                    background: `conic-gradient(#ff9f0a ${(remaining / focusDuration) * 100}%, #303035 0)`,
-                  }}
-                >
-                  <span>{countdown}</span>
-                </div>
-                <button data-running={!!until} onClick={state.toggleTimer}>
-                  {until ? (remaining ? "Cancel" : "Done") : "Start"}
-                </button>
-              </div>
-            )}
-            {active === "Calendar" && <Calendar now={date} />}
-            {active === "Photos" && (
-              <div className={styles.photos}>
-                <div role="img" aria-label="The 1992 workstation" />
-                <strong>1992</strong>
-                <button onClick={state.togglePhoto}>
-                  {photo ? "Restore original wallpaper" : "Use as wallpaper"}
-                </button>
-              </div>
-            )}
-            {active === "Search" && (
-              <Search
-                apps={[
-                  ...apps,
-                  ...dock,
-                  {
-                    name: "Clock",
-                    icon: <AnalogClock now={date} />,
-                    open: () => onSelect("Clock"),
-                  },
-                  {
-                    name: "Photos",
-                    icon: <PhoneIcon name="photos" />,
-                    open: () => onSelect("Photos"),
-                  },
-                  ...shortcuts
-                    .filter((item) => !!desk || item.path !== projects)
-                    .map(({ name, path }) => ({
-                      name,
-                      icon: <DesktopIcon name="folder" />,
-                      open: () => onBrowse(path),
-                    })),
-                ]}
+            <div className={styles.dock} role="group" aria-label="Dock">
+              {dock.map((item) => (
+                <Launch key={item.name} item={item} label={false} />
+              ))}
+            </div>
+          </div>
+        )}
+        {active === "Clock" ||
+        active === "Mail" ||
+        active === "Photos" ||
+        active === "Settings" ? (
+          <Suspense fallback={<div />}>
+            {active === "Settings" && (
+              <PhoneSettings
+                controls={controls}
+                initialPage={settings.page}
+                key={settings.key}
+                shortcuts={shortcuts}
+                onBrowse={onBrowse}
+                onRun={onRun}
+                onHelp={onHelp}
+                onContact={() => onSelect("Contacts")}
               />
             )}
-            {active === "Shortcuts" && (
-              <>
-                <h1>All Shortcuts</h1>
-                <div className={styles.shortcuts}>
-                  {shortcuts.map(({ name, path }) => (
-                    <button key={name} onClick={() => onBrowse(path)}>
-                      <MacSymbol name="folder" />
-                      {name}
-                    </button>
-                  ))}
-                  <button onClick={() => onRun("neofetch")}>
-                    <MacSymbol name="apple" />
-                    System info
-                  </button>
-                  <button onClick={() => onRun("timetravel")}>
-                    <MacSymbol name="hourglass" />
-                    Time Machine
-                  </button>
-                </div>
-              </>
+            {active === "Clock" && (
+              <PhoneClock
+                controls={controls}
+                initialTab={showTimer ? "timers" : undefined}
+              />
             )}
-            {active === "Contacts" && (
-              <>
-                <div className={styles.profile} aria-hidden />
-                <h1>Daniel Boyle</h1>
-                <div className={styles.group}>
-                  {contact?.email && (
-                    <a href={"mailto:" + contact.email}>{contact.email}</a>
-                  )}
-                  {contact?.github && (
-                    <a
-                      href={"https://" + contact.github}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      GitHub
-                    </a>
-                  )}
-                  {contact?.linkedin && (
-                    <a
-                      href={"https://" + contact.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      LinkedIn
-                    </a>
-                  )}
-                  <button onClick={() => onBrowse(home + "/about/README.md")}>
-                    About Daniel
-                  </button>
-                </div>
-              </>
+            {active === "Mail" && (
+              <PhoneMail contactEmail={contact?.email} request={mailRequest} />
             )}
-            {active === "Settings" && (
-              <>
-                <h1>Settings</h1>
-                <div className={styles.group}>
-                  <button
-                    onClick={state.togglePhoto}
-                    role="switch"
-                    aria-checked={photo}
-                  >
-                    1992 wallpaper
-                  </button>
-                  {desk && (
-                    <>
-                      <button
-                        onClick={state.toggleFlashlight}
-                        role="switch"
-                        aria-checked={flashlight}
-                      >
-                        Flashlight
+            {active === "Photos" && (
+              <PhonePhotos
+                controls={controls}
+                onMail={(photos) => openMail({ photos })}
+              />
+            )}
+          </Suspense>
+        ) : (
+          active &&
+          !shared && (
+            <section className={styles.app} aria-label={active}>
+              <header>
+                <button onClick={onHome}>
+                  <MacSymbol name="back" />
+                  Home
+                </button>
+                <strong>{active}</strong>
+              </header>
+              <div className={styles.body}>
+                {active === "Calendar" && <Calendar now={date} />}
+                {active === "Search" && (
+                  <Search
+                    apps={[
+                      ...apps,
+                      ...dock,
+                      {
+                        name: "Clock",
+                        icon: <AnalogClock now={date} />,
+                        open: () => openClock(),
+                      },
+                      {
+                        name: "Photos",
+                        icon: <PhoneIcon name="photos" />,
+                        open: () => onSelect("Photos"),
+                      },
+                      ...shortcuts
+                        .filter((item) => !!desk || item.path !== projects)
+                        .map(({ name, path }) => ({
+                          name,
+                          icon: <DesktopIcon name="folder" />,
+                          open: () => onBrowse(path),
+                        })),
+                    ]}
+                  />
+                )}
+                {active === "Shortcuts" && (
+                  <>
+                    <h1>All Shortcuts</h1>
+                    <div className={styles.shortcuts}>
+                      {shortcuts.map(({ name, path }) => (
+                        <button key={name} onClick={() => onBrowse(path)}>
+                          <MacSymbol name="folder" />
+                          {name}
+                        </button>
+                      ))}
+                      <button onClick={() => openSettings("About")}>
+                        <MacSymbol name="apple" />
+                        System info
                       </button>
-                      <button
-                        onClick={controls.toggleSound}
-                        role="switch"
-                        aria-checked={controls.sound}
-                      >
-                        Desk sound
+                      <button onClick={() => onRun(timeMachineCommand.name)}>
+                        <MacSymbol name="hourglass" />
+                        Time Machine
                       </button>
-                    </>
-                  )}
-                </div>
-                <div className={styles.group}>
-                  {desk && <button onClick={desk}>Desk View</button>}
-                  <button onClick={onHelp}>Help</button>
-                  {controls.back && (
-                    <button onClick={controls.back}>
-                      Back to portfolio menu
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </section>
-      )}
-      <button
-        aria-label="Home Screen"
-        className={styles.handle}
-        onClick={onHome}
-        disabled={!active}
-        onPointerDown={(event) =>
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }
-        onPointerUp={(event) => {
-          if (
-            event.clientY <
-            event.currentTarget.getBoundingClientRect().top - 10
+                    </div>
+                  </>
+                )}
+                {active === "Contacts" && (
+                  <>
+                    <div className={styles.profile} aria-hidden />
+                    <h1>Daniel Boyle</h1>
+                    <div className={styles.group}>
+                      {contact?.email && (
+                        <button onClick={() => openMail({ to: contact.email })}>
+                          {contact.email}
+                        </button>
+                      )}
+                      {contact?.github && (
+                        <a
+                          href={"https://" + contact.github}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          GitHub
+                        </a>
+                      )}
+                      {contact?.linkedin && (
+                        <a
+                          href={"https://" + contact.linkedin}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          LinkedIn
+                        </a>
+                      )}
+                      <button
+                        onClick={() => onBrowse(home + "/about/README.md")}
+                      >
+                        About Daniel
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
           )
-            onHome();
-        }}
-      />
-    </div>
+        )}
+        <button
+          aria-label="Home Screen"
+          className={styles.handle}
+          onClick={onHome}
+          disabled={!active}
+          onPointerDown={(event) =>
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }
+          onPointerUp={(event) => {
+            if (
+              event.clientY <
+              event.currentTarget.getBoundingClientRect().top - 10
+            )
+              onHome();
+          }}
+        />
+      </div>
+      {controls.closeHelp && (
+        <Suspense fallback={null}>
+          <PhoneHelp
+            controls={controls}
+            canSwitch={canSwitch}
+            onClose={controls.closeHelp}
+            onOpen={(target) => {
+              if (target === "Desk View") {
+                desk?.();
+                return;
+              }
+              controls.closeHelp?.();
+              if (target === active) return;
+              if (target === "Home Screen") onHome();
+              else if (target === "Settings") openSettings();
+              else if (
+                target === "Sounds & Haptics" ||
+                target === "Wallpaper" ||
+                target === "Display & Brightness" ||
+                target === "About"
+              )
+                openSettings(target);
+              else if (target === "Clock") openClock();
+              else if (target === "Mail") openMail();
+              else onSelect(target);
+            }}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

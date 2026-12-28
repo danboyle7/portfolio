@@ -1,8 +1,11 @@
 "use client";
 
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useImperativeHandle,
   type Ref,
@@ -32,9 +35,14 @@ import "@fontsource/vt323/latin-400.css";
 import styles from "./ComputerBackground.module.css";
 import { TerminalMenu } from "./TerminalMenu";
 
+const ClockAlerts = lazy(() =>
+  import("./future/PhoneClock").then((m) => ({ default: m.ClockAlerts })),
+);
+
 export interface DeskHandle {
   modern: boolean;
   ready: boolean;
+  readonly display: HTMLDivElement | null;
   fly: (amount: number) => void;
 }
 
@@ -45,7 +53,8 @@ interface ComputerBackgroundProps {
   view: DeviceView;
   onView: (view?: DeviceView) => void;
   traveling?: boolean;
-  children: ReactNode;
+  preparing?: boolean;
+  children?: ReactNode;
   onBack?: () => void;
   onHelp?: () => void;
   onCommand?: (command: string) => void;
@@ -68,6 +77,7 @@ export function ComputerBackground({
   view,
   onView,
   traveling = false,
+  preparing = false,
   children,
   onBack,
   onHelp,
@@ -78,6 +88,7 @@ export function ComputerBackground({
   const showHelp = !!help;
   const canvas = useRef<HTMLCanvasElement>(null);
   const screen = useRef<HTMLDivElement>(null);
+  const display = useRef<HTMLDivElement>(null);
   const laptopBackdrop = useRef<HTMLDivElement>(null);
   const mobileKeyboard = useRef<HTMLInputElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
@@ -117,6 +128,9 @@ export function ComputerBackground({
     () => ({
       modern,
       ready: status !== "loading",
+      get display() {
+        return display.current;
+      },
       fly: (amount) => station.current?.fly(amount),
     }),
     [modern, status],
@@ -176,6 +190,10 @@ export function ComputerBackground({
     actionRef.current = act;
   }, [act]);
 
+  const resetView = useEffectEvent(() => {
+    if (!preparing) onView();
+  });
+
   useEffect(() => {
     const element = canvas.current!;
     let active = true;
@@ -183,7 +201,7 @@ export function ComputerBackground({
       station.current?.dispose();
       station.current = null;
       setSettings(defaults);
-      onView();
+      resetView();
       setStatus("flat");
     };
     element.addEventListener("webglcontextlost", fallback);
@@ -218,11 +236,13 @@ export function ComputerBackground({
       station.current?.dispose();
       station.current = null;
     };
-  }, [modern, phoneState, onView]);
+  }, [modern, phoneState]);
 
   useLayoutEffect(() => {
     station.current?.update({ ...settings, handset });
-  }, [settings, status, handset, compact]);
+    // Park on the glass so the hidden desk sleeps after its first render.
+    if (preparing) station.current?.fly(1);
+  }, [settings, status, handset, compact, preparing]);
 
   // Restore the exact input or app that owned focus before a power cycle or
   // help dialog. The terminal process and any partially typed line stay alive.
@@ -332,6 +352,7 @@ export function ComputerBackground({
       data-phone={phone}
       data-handset={handset}
       data-fullscreen={compact && phone}
+      data-preparing={preparing}
       inert={traveling}
     >
       <canvas className={styles.canvas} ref={canvas} aria-hidden="true" />
@@ -377,10 +398,11 @@ export function ComputerBackground({
         }}
       >
         <div
+          ref={display}
           className={styles.tube}
-          inert={!power || showHelp}
+          inert={!power || (showHelp && !phone)}
           onFocusCapture={(e) => {
-            lastFocus.current = e.target;
+            if (!showHelp) lastFocus.current = e.target;
           }}
           style={{ filter }}
         >
@@ -389,9 +411,12 @@ export function ComputerBackground({
               phone
                 ? {
                     state: phoneState,
+                    brightness,
+                    setBrightness: (level) => act("brightness", level),
                     sound,
                     toggleSound: () => act("sound"),
                     keyboard: openKeyboard,
+                    closeHelp: showHelp ? onHelp : undefined,
                     desk: ready ? () => act("focus") : undefined,
                     back: onBack,
                   }
@@ -400,15 +425,17 @@ export function ComputerBackground({
           >
             <MacContext.Provider
               value={
-                modern && !phone ? { ready, brightness, sound, act } : null
+                modern && !phone
+                  ? { ready, brightness, sound, act, phoneState }
+                  : null
               }
             >
               {status !== "loading" && children}
             </MacContext.Provider>
           </PhoneContext.Provider>
         </div>
-        {help && onHelp && modern && (
-          <MacHelp topic={help} phone={phone} onClose={onHelp} />
+        {help && onHelp && modern && !phone && (
+          <MacHelp topic={help} onClose={onHelp} />
         )}
         {showHelp && onHelp && !modern && (
           <TerminalMenu
@@ -421,6 +448,11 @@ export function ComputerBackground({
         {!modern && <div className={styles.glass} aria-hidden="true" />}
       </div>
 
+      {modern && !preparing && (
+        <Suspense fallback={null}>
+          <ClockAlerts controls={{ state: phoneState, sound }} />
+        </Suspense>
+      )}
       <nav
         onMouseDown={(e) => e.preventDefault()}
         className={styles.tools}

@@ -23,6 +23,8 @@
 }
 .phone[data-app="Finder"],
 .phone[data-app="Notes"],
+.phone[data-app="Photos"],
+.phone[data-app="Mail"],
 .phone[data-app="Calendar"] {
   background: white;
 }
@@ -91,12 +93,25 @@
   mask: url(../scene/iphone-symbols.webp) 0 0 / 800% 100% no-repeat;
   font-size: 19px;
 }
-.signal i:nth-child(2) {
+.signal .wifi {
   mask-position: calc(100% / 7) 0;
 }
-.signal i:nth-child(3) {
+.signal .battery {
   mask-position: calc(200% / 7) 0;
   font-size: 27px;
+}
+.signal b {
+  font-size: 13px;
+  font-weight: 640;
+}
+.phone[data-warm="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: #ff922616;
+  mix-blend-mode: multiply;
 }
 .island i {
   mask-position: calc(500% / 7) 0;
@@ -335,23 +350,8 @@
 .search > * + * {
   border-top: 1px solid #e1e1e5;
 }
-.group > :not([role="switch"]) {
+.group > * {
   color: #0073df;
-}
-.group button[role="switch"] {
-  justify-content: space-between;
-}
-.group button[role="switch"]::after {
-  content: "";
-  width: 50px;
-  height: 30px;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 15px 50%, white 13px, transparent 14px), #d6d6db;
-}
-.group button[aria-checked="true"]::after {
-  background:
-    radial-gradient(circle at 35px 50%, white 13px, transparent 14px), #34c759;
 }
 .profile {
   width: 104px;
@@ -413,55 +413,6 @@
 .shortcuts button span {
   font-size: 26px;
 }
-.timer {
-  text-align: center;
-}
-.timer h1 {
-  text-align: left;
-}
-.timer > div {
-  width: min(72cqw, 42cqh, 304px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  display: grid;
-  padding: 6px;
-  margin: 7cqh auto;
-}
-.timer span {
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(36px, min(15cqw, 9cqh), 68px);
-  font-weight: 250;
-  background: #060607;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-}
-.timer button {
-  background: #12351c;
-  color: #43dc6c;
-  width: 86px;
-  height: 86px;
-  border-radius: 50%;
-  border: 2px solid black;
-  box-shadow: 0 0 0 2px #173b22;
-}
-.photos {
-  display: flex;
-  height: 100%;
-  min-height: 220px;
-  align-items: center;
-  flex-direction: column;
-  gap: 10px;
-}
-.photos > div {
-  flex: 1;
-  width: 100%;
-  background: url(../scene/1992.webp) center / contain no-repeat;
-}
-.photos button {
-  color: #62adff;
-  min-height: 44px;
-}
 .month > div {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -503,7 +454,7 @@
   .signal i {
     font-size: 15px;
   }
-  .signal i:last-child {
+  .signal .battery {
     font-size: 22px;
   }
 }
@@ -565,8 +516,22 @@
     animation: none;
   }
 }
-.timer button[data-running="true"] {
+
+.phone[data-app="Clock"] {
+  background: #000;
+}
+.phone:has([data-viewing-photo="true"]) {
+  background: #000;
   color: white;
-  background: #333338;
-  box-shadow: 0 0 0 2px #333338;
+}
+.status .island[data-long="true"] {
+  width: 143px;
+}
+.phone:has([data-iphone-keys="light"]) .handle::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 100cqw;
+  inset-block: 0;
+  background: #dce0e6;
 }

@@ -1,17 +1,18 @@
 import type { Command } from "@/lib/terminal/types";
 import { createLine } from "@/lib/terminal/utils";
 
-export const timetravelCommand: Command = {
-  name: "timetravel",
+export const timeMachineCommand: Command = {
+  name: "time machine",
+  aliases: ["timemachine"],
   hidden: true,
   description: "Switch workstations",
-  usage: "timetravel",
+  usage: "time machine",
   execute(args) {
     if (args.length) {
       return {
         output: [createLine("Unexpected argument.", "error")],
       };
     }
-    return { triggerEffect: "timetravel", output: [] };
+    return { triggerEffect: "timemachine", output: [] };
   },
 };

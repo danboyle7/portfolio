@@ -22,11 +22,14 @@ export type DeviceView = "desk" | "locked" | "unlocked";
 
 export interface PhoneControls {
   state: PhoneState;
+  brightness: number;
+  setBrightness: (level: number) => void;
   sound: boolean;
   toggleSound: () => void;
   desk?: () => void;
   back?: () => void;
   keyboard: () => void;
+  closeHelp?: () => void;
 }
 
 export const PhoneContext = createContext<PhoneControls | undefined>(undefined);

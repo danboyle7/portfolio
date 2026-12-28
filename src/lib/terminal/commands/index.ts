@@ -6,6 +6,7 @@ import type {
   CommandResult,
 } from "@/lib/terminal/types";
 import { createLine, resolvePath } from "@/lib/terminal/utils";
+import { navigateToPath } from "@/lib/terminal/file-system";
 import { writeFile, appendFile } from "@/lib/terminal/storage";
 
 // Import all commands
@@ -51,7 +52,7 @@ import { hackerCommand } from "./easter-eggs/hacker";
 import { sudoCommand } from "./easter-eggs/sudo";
 import { snakeCommand } from "./easter-eggs/snake";
 import { prometheusCommand } from "./easter-eggs/prometheus";
-import { timetravelCommand } from "./easter-eggs/timetravel";
+import { timeMachineCommand } from "./easter-eggs/timemachine";
 import { exitCommand, rebootCommand } from "./exit";
 
 // Command registry
@@ -101,7 +102,7 @@ const allCommands: Command[] = [
   sudoCommand,
   snakeCommand,
   prometheusCommand,
-  timetravelCommand,
+  timeMachineCommand,
 ];
 
 // Initialize command registry
@@ -181,13 +182,17 @@ function parsePipes(commandStr: string): string[] {
 }
 
 /**
- * Extract text output from a command result
+ * Pipes and file redirects take stdout. Errors stay in the terminal.
  */
-function extractOutputText(result: CommandResult): string {
-  return result.output
-    .filter((line) => line.type !== "system")
-    .map((line) => line.content)
-    .join("\n");
+function extractOutputText(
+  result: CommandResult,
+  trailingNewline = false,
+): string {
+  const lines = result.output
+    .filter((line) => line.type !== "system" && line.type !== "error")
+    .map((line) => line.content);
+  if (trailingNewline && lines.length) lines.push("");
+  return lines.join("\n");
 }
 
 /**
@@ -206,7 +211,9 @@ async function executeSingleCommand(
   // Parse command and args
   const parts = trimmed.split(/\s+/);
   const commandName = parts[0]!.toLowerCase();
-  const args = parts.slice(1);
+  const compound =
+    parts.length > 1 ? getCommand(parts.slice(0, 2).join(" ")) : undefined;
+  const args = parts.slice(compound ? 2 : 1);
 
   // Check for special commands first
   if (commandName === "sudo" && args.join(" ").includes("rm -rf /")) {
@@ -216,8 +223,28 @@ async function executeSingleCommand(
     }
   }
 
-  // Get command
-  const command = getCommand(commandName);
+  let command = compound ?? getCommand(commandName);
+
+  // Resolve explicit paths and local programs against the virtual filesystem.
+  // Only registered commands can run, using the executable behind any symlink.
+  if (!command) {
+    const path = resolvePath(context.currentPath, parts[0]!);
+    const node = navigateToPath(context.fileSystem, path);
+    if (node?.type === "executable") {
+      const executeBit = node.owner === context.user ? 3 : 9;
+      if (node.permissions[executeBit] !== "x") {
+        return {
+          output: [createLine(`${parts[0]}: Permission denied`, "error")],
+        };
+      }
+      if (node.name === "timeline") {
+        command = experienceCommand;
+        args.unshift("--timeline");
+      } else {
+        command = getCommand(node.name);
+      }
+    }
+  }
 
   if (!command) {
     return {
@@ -315,11 +342,11 @@ export async function executeCommand(
 
   // Handle redirect
   if (redirectFile && result.output.length > 0) {
-    const outputText = extractOutputText(result);
+    const outputText = extractOutputText(result, appendMode);
     const fullPath = resolvePath(context.currentPath, redirectFile);
 
     const writeResult = appendMode
-      ? appendFile(context.fileSystem, fullPath, outputText + "\n")
+      ? appendFile(context.fileSystem, fullPath, outputText)
       : writeFile(context.fileSystem, fullPath, outputText);
 
     if (writeResult !== true) {
@@ -328,8 +355,7 @@ export async function executeCommand(
       };
     }
 
-    // Redirect means no output to terminal
-    return { output: [] };
+    return { output: result.output.filter((line) => line.type === "error") };
   }
 
   return result;

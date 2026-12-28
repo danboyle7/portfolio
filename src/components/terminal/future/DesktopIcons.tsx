@@ -11,6 +11,11 @@ const icons = [
   "developerFolder",
   "document",
   "drive",
+  "settings",
+  "mail",
+  "photos",
+  "trash",
+  "fullTrash",
 ] as const;
 const symbols = [
   "apple",

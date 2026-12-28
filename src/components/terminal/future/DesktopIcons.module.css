@@ -8,7 +8,7 @@
 }
 
 .icon {
-  background: url(./desktop-icons.webp) no-repeat 0 0 / 900% 100%;
+  background: url(./desktop-icons.webp) no-repeat 0 0 / 1400% 100%;
   /* AppKit leaves a 25px margin around the artwork in each 256px cell. */
   scale: 1.24;
 }

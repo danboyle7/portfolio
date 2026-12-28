@@ -12,11 +12,19 @@ import styles from "./MacMenuBar.module.css";
 
 interface Props {
   menus: AppMenu[];
+  onSettings: () => void;
+  onSpotlight: () => void;
   night: boolean;
   onNight: (night: boolean) => void;
 }
 
-export function MacMenuBar({ menus, night, onNight }: Props) {
+export function MacMenuBar({
+  menus,
+  night,
+  onNight,
+  onSpotlight,
+  onSettings,
+}: Props) {
   const desk = useContext(MacContext)!;
   const bar = useRef<HTMLElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -280,6 +288,8 @@ export function MacMenuBar({ menus, night, onNight }: Props) {
       </div>
       <span className={styles.notch} aria-hidden />
       <MacStatus
+        onSpotlight={onSpotlight}
+        onSettings={onSettings}
         menu={menu}
         onMenu={show}
         night={night}

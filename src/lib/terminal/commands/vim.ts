@@ -41,6 +41,12 @@ export const vimCommand: Command = {
         };
       }
 
+      if (node.restricted) {
+        return {
+          output: [createLine(`vim: ${fileName}: Permission denied`, "error")],
+        };
+      }
+
       // Check if it's a system file (read-only)
       const isSystem = !isUserCreated(fullPath);
 

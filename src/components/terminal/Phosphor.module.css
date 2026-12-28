@@ -210,13 +210,6 @@
 .output [data-kind="warning"] {
   color: var(--bright);
 }
-.output [data-kind="error"]::before {
-  content: " ! ";
-  background: var(--phosphor);
-  color: var(--ink);
-  text-shadow: none;
-  margin-right: 1ch;
-}
 .output [data-kind="ascii"] {
   line-height: 1;
   white-space: pre;
